@@ -13,7 +13,7 @@ public partial class SettingsPage : UserControl
     {
         InitializeComponent();
         VersionText.Text = $"净卸 {App.Version}，规则库 {RogueRuleSet.LoadBuiltIn().Version}";
-        // 批量卸载对话框也会改这些设置，每次显示时重新读取。
+        // 卸载对话框也会改这些设置，每次显示时重新读取。
         IsVisibleChanged += (_, e) => { if (e.NewValue is true) Refresh(); };
     }
 
@@ -26,6 +26,9 @@ public partial class SettingsPage : UserControl
         MotionNote.Text = Motion.SystemAllows ? "切换页面、开关和主题时使用过渡动画。" : "Windows 的“动画效果”已关闭，这里也不会播放。";
         Recycle.IsChecked = s.UseRecycleBin;
         Restore.IsChecked = s.CreateRestorePoint;
+        Ask.IsChecked = s.AskBeforeUninstall;
+        Backup.IsChecked = s.FullBackup;
+        foreach (var choice in new[] { Keep7, Keep30, Keep90, KeepAlways }) choice.IsChecked = (string)choice.Tag == s.BackupDays.ToString();
         Silent.IsChecked = s.SilentBatch;
         AutoClean.IsChecked = s.AutoCleanBatch;
         ClearTrust.IsEnabled = s.TrustedFindings.Count > 0;
@@ -108,8 +111,16 @@ public partial class SettingsPage : UserControl
     {
         App.Settings.UseRecycleBin = Recycle.IsChecked == true;
         App.Settings.CreateRestorePoint = Restore.IsChecked == true;
+        App.Settings.AskBeforeUninstall = Ask.IsChecked == true;
+        App.Settings.FullBackup = Backup.IsChecked == true;
         App.Settings.SilentBatch = Silent.IsChecked == true;
         App.Settings.AutoCleanBatch = AutoClean.IsChecked == true;
+        App.SaveSettings();
+    }
+
+    private void OnDays(object sender, RoutedEventArgs e)
+    {
+        App.Settings.BackupDays = int.Parse((string)((RadioButton)sender).Tag);
         App.SaveSettings();
     }
 

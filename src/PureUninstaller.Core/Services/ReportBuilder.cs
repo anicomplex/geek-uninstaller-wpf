@@ -112,6 +112,7 @@ public sealed class ReportBuilder(SystemLayout layout, SafetyGuard guard, Redact
         yield return ("主题", $"{s.Theme}，亮色 {s.LightTheme}，暗色 {s.DarkTheme}，云母 {YesNo(s.UseMica)}");
         yield return ("移入回收站", YesNo(s.UseRecycleBin));
         yield return ("创建还原点", YesNo(s.CreateRestorePoint));
+        yield return ("完整备份", $"{YesNo(s.FullBackup)}，{(s.BackupDays == 0 ? "一直保留" : $"保留 {s.BackupDays} 天")}");
         yield return ("批量静默 / 自动清理", $"{YesNo(s.SilentBatch)} / {YesNo(s.AutoCleanBatch)}");
         yield return ("信任的检测结果", $"{s.TrustedFindings.Count} 项");
     }
@@ -168,7 +169,7 @@ public sealed class ReportBuilder(SystemLayout layout, SafetyGuard guard, Redact
         }));
         Check("读取快捷方式", () => $"{LeftoverScanner.EnumerateShortcuts(layout).Count()} 个");
         Check("读取回收站", () => $"{RecycleBin.Current.Items().Count} 项");
-        Check("读取恢复记录", () => $"{RecoveryCenter.Default.Load().Count} 次操作");
+        Check("读取恢复记录", () => $"{RecoveryCenter.Default.Load().Count} 次操作，{AppBackupStore.Default.Load().Count} 份完整备份");
         Check("加载流氓软件规则", () =>
         {
             var (rules, error) = RogueRuleSet.LoadAll(AppPaths.UserRulesFile);

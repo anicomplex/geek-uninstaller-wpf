@@ -1,0 +1,236 @@
+using System.Text;
+using Microsoft.Win32;
+using PureUninstaller.Core.Native;
+
+namespace PureUninstaller.Tests;
+
+public class AppBackupTests
+{
+    private sealed class Uninstaller(Action action) : IUninstallRunner
+    {
+        public int Calls { get; private set; }
+        public Task<RunResult> RunAsync(CommandLine command, Func<bool> isGone, TimeSpan? timeout, CancellationToken skip)
+        {
+            Calls++;
+            action();
+            return Task.FromResult(new RunResult(RunOutcome.Exited));
+        }
+    }
+
+    private static AppBackupStore Store(Sandbox box) => new(box.Layout, box.Guard, Path.Combine(box.Root, "Full"), protect: false)
+    {
+        RegistryRoots = [new(RegistryHive.CurrentUser, "SOFTWARE")],
+    };
+
+    private static UninstallEngine Engine(Sandbox box, AppBackupStore store, IUninstallRunner runner) =>
+        new(box.Layout, box.Guard, runner, () => []) { CreateRestorePoint = _ => null, BackupRoot = Path.Combine(box.Root, "Backup"), Backups = store };
+
+    private static readonly UninstallOptions Full = new() { Silent = true, AutoClean = true, UseRecycleBin = false, FullBackup = true };
+
+    /// <summary>安装目录、数据、开始菜单、安装缓存和散落在各处的注册表项都有的程序。</summary>
+    private static (InstalledApp App, string Dir, List<string> Files, List<RegistryKeyRef> Keys) Install(Sandbox box)
+    {
+        var name = box.Id + " Studio";
+        var dir = Path.Combine(box.Layout.ProgramFiles, name);
+        // 名称各不相关的键，靠名称匹配是找不到的。
+        var loose = box.MakeKey(@"Classes\CLSID\{" + System.Guid.NewGuid() + @"}\InprocServer32", ("", dir + @"\shell.dll"), ("ThreadingModel", "Apartment"));
+        var assoc = box.MakeKey(@"Classes\." + box.Id.ToLowerInvariant(), ("", "Qv.Doc"), ("raw", new byte[] { 0, 1, 255 }), ("many", new[] { "a", "", "b" }), ("n", 7));
+        var app = box.MakeApp(name, dir, uninstall: $"\"{Path.Combine(dir, "unins000.exe")}\"");
+        List<string> files =
+        [
+            box.MakeFile(Path.Combine(dir, "unins000.exe"), "un"), box.MakeFile(Path.Combine(dir, "主程序.exe"), "main"), box.MakeFile(Path.Combine(dir, "lib", "只读.dll"), "ro"),
+            box.MakeFile(Path.Combine(box.Layout.Roaming, name, "设置.json"), "{}"),
+            box.MakeFile(Path.Combine(box.Layout.CommonStartMenu, "Programs", "别的名字", "网站.url"), "url"),
+            box.MakeFile(Path.Combine(box.Layout.Windows, "Installer", "1a2b3c.msi"), "msi"),
+        ];
+        File.SetAttributes(files[2], FileAttributes.ReadOnly);
+        Directory.CreateDirectory(Path.Combine(dir, "空目录"));
+        return (app, dir, files, [loose, assoc, app.RegistryKey!]);
+    }
+
+    private static void Uninstall(IEnumerable<string> files, IEnumerable<RegistryKeyRef> keys, params string[] folders)
+    {
+        foreach (var file in files) { File.SetAttributes(file, FileAttributes.Normal); File.Delete(file); }
+        foreach (var folder in folders) Directory.Delete(folder, true);
+        foreach (var key in keys) Registry.CurrentUser.DeleteSubKeyTree(key.Path, false);
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task Software_comes_back_after_its_own_uninstaller_removed_everything(bool leavesEmptyFolder)
+    {
+        using var box = new Sandbox();
+        var (app, dir, files, keys) = Install(box);
+        var kept = box.MakeFile(Path.Combine(box.Layout.Windows, "Installer", "other.msi"), "other");
+        var text = files.ToDictionary(f => f, File.ReadAllText);
+        var before = keys.ToDictionary(k => k, k => RegistryBackup.Export(k));
+        var store = Store(box);
+        // 卸载程序只留下空的安装目录，正是只备份残留时还原不出软件的情形。
+        var runner = new Uninstaller(() => { Uninstall(files, keys); if (!leavesEmptyFolder) Directory.Delete(dir, true); });
+        var job = new UninstallJob { App = app };
+        await Engine(box, store, runner).RunAsync([job], Full, default);
+        Assert.True(job.Status == JobStatus.Succeeded, job.Message);
+        Assert.Contains("已完整备份", job.Message);
+        Assert.True(job.Backup!.Settle());
+        Assert.False(Directory.Exists(dir));
+
+        var saved = Assert.Single(store.Load());
+        Assert.Equal(files.Count, saved.FileCount);
+        Assert.Empty(saved.Missing);
+        Assert.Null(AppBackupStore.Problem(saved));
+        var result = store.Restore(saved);
+        Assert.True(result.Ok, string.Join("\n", result.Failed));
+        Assert.Equal(files.Count, result.Files);
+        Assert.All(text, f => Assert.Equal(f.Value, File.ReadAllText(f.Key)));
+        Assert.True((File.GetAttributes(files[2]) & FileAttributes.ReadOnly) != 0);
+        Assert.True(Directory.Exists(Path.Combine(dir, "空目录")));
+        Assert.All(before, k => Assert.Equal(k.Value, RegistryBackup.Export(k.Key)));
+        Assert.Equal("other", File.ReadAllText(kept));
+
+        Assert.True(store.Load()[0].Restored);
+        Assert.False(store.Restore(store.Load()[0]).Ok);
+        store.Delete(store.Load()[0]);
+        Assert.Empty(store.Load());
+        Assert.True(File.Exists(files[1]));
+        File.SetAttributes(files[2], FileAttributes.Normal);
+    }
+
+    [Fact]
+    public async Task Nothing_is_uninstalled_when_the_backup_would_be_incomplete()
+    {
+        using var box = new Sandbox();
+        var app = box.MakeApp(box.Id + " Ghost", uninstall: @"C:\Windows\System32\cmd.exe");
+        var runner = new Uninstaller(() => { });
+        var job = new UninstallJob { App = app };
+        var store = Store(box);
+        await Engine(box, store, runner).RunAsync([job], Full, default);
+        Assert.Equal(JobStatus.Skipped, job.Status);
+        Assert.Contains("不能完整备份", job.Message);
+        Assert.Equal(0, runner.Calls);
+        Assert.Empty(FileTree.Children(Path.Combine(box.Root, "Full")));
+    }
+
+    [Fact]
+    public async Task Cancelled_uninstall_leaves_the_software_untouched_and_no_backup()
+    {
+        using var box = new Sandbox();
+        var (app, _, files, _) = Install(box);
+        var job = new UninstallJob { App = app };
+        await Engine(box, Store(box), new Uninstaller(() => { })).RunAsync([job], Full, default);
+        Assert.Equal(JobStatus.NeedsConfirmation, job.Status);
+        Assert.Null(job.Backup);
+        Assert.Empty(FileTree.Children(Path.Combine(box.Root, "Full")));
+        Assert.All(files, f => Assert.True(File.Exists(f)));
+        Assert.True((File.GetAttributes(files[2]) & FileAttributes.ReadOnly) != 0, "删除备份时不能改掉原文件的属性");
+        File.SetAttributes(files[2], FileAttributes.Normal);
+    }
+
+    [Fact]
+    public void Files_left_behind_are_detached_and_never_overwritten()
+    {
+        using var box = new Sandbox();
+        var (app, dir, files, keys) = Install(box);
+        var store = Store(box);
+        var running = store.Create(app, [], []);
+        Uninstall([files[0], files[1]], [keys[2]]);
+        running.Complete();
+        Assert.True(running.Settle());
+        // 重装的软件原地改写了留下的设置文件，备份不能跟着变。
+        File.WriteAllText(files[3], "changed");
+        var saved = Assert.Single(store.Load());
+        Assert.Equal("{}", File.ReadAllText(Path.Combine(saved.Folder, files[3][..1].ToUpperInvariant(), files[3][3..])));
+        var result = store.Restore(saved);
+        Assert.True(result.Ok, string.Join("\n", result.Failed));
+        Assert.Equal("changed", File.ReadAllText(files[3]));
+        Assert.Equal("main", File.ReadAllText(files[1]));
+        Assert.True(result.Kept > 0);
+        File.SetAttributes(files[2], FileAttributes.Normal);
+        // 硬链接的只读属性与备份共用，清理沙盒前一并去掉
+        store.Delete(store.Load()[0]);
+    }
+
+    [Fact]
+    public void Reinstalled_software_is_not_touched_and_old_backups_expire()
+    {
+        using var box = new Sandbox();
+        var (app, dir, files, keys) = Install(box);
+        var store = Store(box);
+        var running = store.Create(app, [], []);
+        Uninstall(files, keys, dir);
+        running.Complete();
+        running.Settle();
+        using (Registry.CurrentUser.CreateSubKey(app.RegistryKey!.Path)) { }
+        var saved = Assert.Single(store.Load());
+        Assert.NotNull(AppBackupStore.Problem(saved));
+        Assert.False(store.Restore(saved).Ok);
+        Assert.False(Directory.Exists(dir));
+
+        Assert.Equal(0, store.Purge(0, DateTime.Now.AddDays(400)));
+        Assert.Equal(0, store.Purge(30, DateTime.Now.AddDays(29)));
+        Assert.Equal(1, store.Purge(30, DateTime.Now.AddDays(31)));
+        Assert.Empty(store.Load());
+    }
+
+    [Fact]
+    public void Path_gets_back_only_the_missing_folder()
+    {
+        using var box = new Sandbox();
+        var key = box.MakeKey(box.Id);
+        void Set(string v) { using var k = key.Open(true); k!.SetValue("Path", v, RegistryValueKind.ExpandString); }
+        string Get() { using var k = key.Open(); return (string)k!.GetValue("Path", "", RegistryValueOptions.DoNotExpandEnvironmentNames); }
+        static RawValue Raw(string v) => new("Path", 2, Encoding.Unicode.GetBytes(v + "\0"));
+        var change = new ChangedValue(key, Raw(@"%A%\x;C:\App\bin;C:\z"), Raw(@"%A%\x;C:\z"));
+
+        Set(@"%A%\x;C:\z");
+        Assert.Empty(RegistryTree.Apply([change]));
+        Assert.Equal(@"%A%\x;C:\App\bin;C:\z", Get());
+        Set(@"%A%\x;C:\z;C:\New");
+        RegistryTree.Apply([change]);
+        Assert.Equal(@"%A%\x;C:\z;C:\New;C:\App\bin", Get());
+    }
+
+    [Fact]
+    public void Registry_file_keeps_every_byte()
+    {
+        using var box = new Sandbox();
+        var key = new RegistryKeyRef(RegistryHive.CurrentUser, @"SOFTWARE\a [b] ""c""");
+        RawValue[] values =
+        [
+            new("", 1, Encoding.Unicode.GetBytes("C:\\x \"y\"=z\0")), new("a\"b\\=", 1, Encoding.Unicode.GetBytes("行一\r\n行二\0")), new("odd", 1, [65, 0, 66]), new("none", 0, []),
+            new("big", 4, [255, 255, 255, 255]), new("short", 4, [1]), new("q", 11, new byte[8]), new("bin", 3, [0, 10, 255]), new("@", 2, Encoding.Unicode.GetBytes("%x%\0")), new("res", 8, [1, 2]),
+        ];
+        var file = Path.Combine(box.Root, "r.reg");
+        RegistryTree.Save(file, [new SavedKey(key, values), new SavedKey(key with { Path = key.Path + @"\空" }, [])]);
+        var back = RegistryTree.Load(file);
+        Assert.Equal([key, key with { Path = key.Path + @"\空" }], back.Select(k => k.Key));
+        Assert.Equal(values.Select(v => (v.Name, v.Type, BitConverter.ToString(v.Data))), back[0].Values.Select(v => (v.Name, v.Type, BitConverter.ToString(v.Data))));
+        File.WriteAllText(file, "[HKEY_USERS\\x]\r\n", Encoding.Unicode);
+        Assert.Throws<FormatException>(() => RegistryTree.Load(file));
+    }
+
+    [Fact]
+    public void Installer_product_code_is_packed() =>
+        Assert.Equal("00006109C80000000100000000F01FEC", AppBackupStore.PackGuid("{90160000-008C-0000-1000-0000000FF1CE}"));
+
+    [Fact]
+    public void Restored_leftovers_can_be_cleaned_again()
+    {
+        using var box = new Sandbox();
+        var folder = Directory.CreateDirectory(Path.Combine(box.Layout.ProgramFiles, box.Id)).FullName;
+        var busy = Directory.CreateDirectory(Path.Combine(box.Layout.ProgramFiles, box.Id + "Busy")).FullName;
+        var key = box.MakeKey(box.Id, ("v", "x"));
+        RemovedItem Item(LeftoverItem i) => new() { Item = i, Status = RemovalStatus.Deleted, Restored = true };
+        var session = new RecoverySession
+        {
+            Folder = Directory.CreateDirectory(Path.Combine(box.Root, "Backup", "20260102-030405-678")).FullName,
+            Items = [Item(new() { Kind = LeftoverKind.Folder, Path = folder }), Item(new() { Kind = LeftoverKind.RegistryKey, Path = key.ToString(), Key = key }), Item(new() { Kind = LeftoverKind.Folder, Path = busy })],
+        };
+        session.Save();
+        var center = new RecoveryCenter(box.Layout, box.Guard, Path.Combine(box.Root, "Backup"), new RecycleBin(() => []));
+        var problems = center.Undo(session, [box.MakeApp("Reinstalled", busy)], box.Remover());
+        Assert.Contains(busy, Assert.Single(problems));
+        Assert.False(Directory.Exists(folder) || key.Exists());
+        Assert.True(Directory.Exists(busy));
+        var left = center.Load().Single(s => s.Id == session.Id);
+        Assert.Equal(busy, Assert.Single(left.Items).Item.Path);
+    }
+}

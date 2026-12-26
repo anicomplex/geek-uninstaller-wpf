@@ -35,6 +35,8 @@ public partial class App : Application
         Log.Info($"净卸 {Version} 启动");
         MainWindow = new MainWindow();
         MainWindow.Show();
+        var days = Settings.BackupDays;
+        Task.Run(() => AppBackupStore.Default.Purge(days, DateTime.Now));
     }
 
     private static void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)

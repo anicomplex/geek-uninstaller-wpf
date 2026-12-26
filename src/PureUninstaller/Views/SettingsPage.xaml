@@ -63,8 +63,20 @@
             <TextBlock Text="安全" Style="{StaticResource H}"/>
             <CheckBox x:Name="Recycle" Content="删除的文件移入回收站" Click="OnChanged"/>
             <TextBlock Style="{StaticResource Sub}" Text="关闭后直接永久删除，立即释放空间。被占用、需要重启才能删除的文件始终是永久删除。"/>
-            <CheckBox x:Name="Restore" Content="批量卸载和清理前默认创建系统还原点" Click="OnChanged"/>
-            <TextBlock Style="{StaticResource Sub}" Text="需要系统盘已开启“系统保护”。Windows 默认 24 小时内只创建一个还原点。"/>
+            <TextBlock Text="卸载前" Style="{StaticResource H}"/>
+            <CheckBox x:Name="Ask" Content="卸载单个程序前先显示选项" Click="OnChanged"/>
+            <TextBlock Style="{StaticResource Sub}" Text="可以临时改变下面两项。关闭后直接按默认值卸载。"/>
+            <CheckBox x:Name="Backup" Content="默认完整备份软件" Click="OnChanged"/>
+            <TextBlock Style="{StaticResource Sub}" Text="在运行卸载程序之前保存程序文件、数据、快捷方式和注册表信息，之后可以在恢复中心整个还原。备份会占用和软件差不多的空间；做不完整时不会卸载。"/>
+            <StackPanel Orientation="Horizontal" Margin="25,0,0,16">
+                <TextBlock Text="保留" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                <RadioButton x:Name="Keep7" Content="7 天" Tag="7" GroupName="BackupDays" Margin="0,0,20,0" Click="OnDays"/>
+                <RadioButton x:Name="Keep30" Content="30 天" Tag="30" GroupName="BackupDays" Margin="0,0,20,0" Click="OnDays"/>
+                <RadioButton x:Name="Keep90" Content="90 天" Tag="90" GroupName="BackupDays" Margin="0,0,20,0" Click="OnDays"/>
+                <RadioButton x:Name="KeepAlways" Content="一直保留" Tag="0" GroupName="BackupDays" Click="OnDays"/>
+            </StackPanel>
+            <CheckBox x:Name="Restore" Content="默认创建系统还原点" Click="OnChanged"/>
+            <TextBlock Style="{StaticResource Sub}" Text="对单个卸载、批量卸载、强制卸载和流氓软件清理都有效。需要系统盘已开启“系统保护”；Windows 默认 24 小时内只创建一个还原点。"/>
             <TextBlock Text="批量卸载" Style="{StaticResource H}"/>
             <CheckBox x:Name="Silent" Content="默认使用静默卸载" Margin="0,0,0,12" Click="OnChanged"/>
             <CheckBox x:Name="AutoClean" Content="默认自动清理残留" Click="OnChanged"/>

@@ -136,4 +136,100 @@ public class RealWindowsTests
         }
         finally { process.Kill(); }
     }
+
+    /// <summary>
+    /// 用真实软件走一遍：安装、完整备份、运行它自己的卸载程序、还原，还原后能运行，也能再次正常卸载。
+    /// 安装包由 CI 下载，路径放在环境变量里。会真的安装软件，本机默认跳过。
+    /// </summary>
+    [Theory]
+    [InlineData("PU_TEST_MSI", "gsudo", "gsudo.exe", "i", "/qn /norestart")]
+    [InlineData("PU_TEST_NSIS", "Notepad++", "notepad++.exe", "", "/S")]
+    public async Task Real_software_is_fully_restored(string variable, string name, string program, string mode, string arguments)
+    {
+        RequireWindows();
+        var setup = Environment.GetEnvironmentVariable(variable);
+        Assert.SkipWhen(string.IsNullOrEmpty(setup) || !File.Exists(setup), $"没有设置 {variable}");
+        var output = TestContext.Current.TestOutputHelper!;
+        InstalledApp? Find() => RegistryAppProvider.GetApps().FirstOrDefault(a => a.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase));
+        Assert.SkipWhen(Find() is not null, $"本机已经装有 {name}");
+        using var box = new Sandbox();
+        var runner = new UninstallRunner();
+        var install = mode == "i" ? new CommandLine("msiexec.exe", $"/i \"{setup}\" {arguments}") : new CommandLine(setup!, arguments);
+        Assert.Equal(RunOutcome.Exited, (await runner.RunAsync(install, () => true, TimeSpan.FromMinutes(3), default)).Outcome);
+        var app = Find() ?? throw new InvalidOperationException("没有装上");
+        var folder = Path.Combine(SystemLayout.Current.ProgramFiles, name);
+        var exe = FileTree.Walk(folder).First(f => f.Name.Equals(program, StringComparison.OrdinalIgnoreCase)).FullName;
+        static string MachinePath() { using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"); return (string)key!.GetValue("Path", "", Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames); }
+        var path = MachinePath();
+        if (mode == "i") Assert.Contains("gsudo", path);
+        SortedDictionary<string, string> Snapshot() => new(FileTree.Walk(folder).OfType<FileInfo>().ToDictionary(f => f.FullName,
+            f => $"{f.Length}|{f.LastWriteTimeUtc:o}|{f.Attributes & (FileAttributes.ReadOnly | FileAttributes.Hidden)}|{f.GetAccessControl(System.Security.AccessControl.AccessControlSections.Access).GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Access)}"));
+        var before = Snapshot();
+        Assert.NotEmpty(before);
+
+        var store = AppBackupStore.Default;
+        SavedApp? saved = null;
+        try
+        {
+            var options = new UninstallOptions { Silent = true, AutoClean = true, FullBackup = true };
+            var engine = new UninstallEngine(SystemLayout.Current, SafetyGuard.Current, runner, RegistryAppProvider.GetApps) { BackupRoot = Path.Combine(box.Root, "Backup") };
+            engine.LogLine += line => output.WriteLine(line);
+            var job = new UninstallJob { App = app };
+            await engine.RunAsync([job], options, default);
+            Assert.True(job.Status == JobStatus.Succeeded && job.Backup is not null, job.Message);
+            job.Backup!.Settle();
+            Assert.False(File.Exists(exe));
+            Assert.Null(Find());
+
+            saved = store.Load().First(s => s.Name == app.Name);
+            output.WriteLine("未备份：" + string.Join("；", saved.Missing));
+            Assert.Empty(saved.Missing);
+            var removed = RegistryTree.Load(Path.Combine(saved.Folder, "registry.reg"));
+            output.WriteLine($"注册表 {removed.Count} 项：\n" + string.Join("\n", removed.Take(80).Select(k => k.Key)));
+            var result = store.Restore(saved);
+            Assert.True(result.Ok, string.Join("\n", result.Failed));
+
+            Assert.Equal(before, Snapshot());
+            Assert.Equal(path, MachinePath());
+            Assert.Equal(app.Version, Find()?.Version);
+            foreach (var key in removed)
+            {
+                using var live = key.Key.Open();
+                Assert.True(live is not null, key.Key.ToString());
+                foreach (var value in key.Values) Assert.True(live!.GetValueNames().Contains(value.Name), $"{key.Key} → {value.Name}");
+            }
+            if (mode == "i") Assert.Equal(0, (await runner.RunAsync(new CommandLine(exe, "--version"), () => true, TimeSpan.FromSeconds(20), default)).ExitCode);
+            else Assert.True(System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion?.Length > 0);
+
+            // 还原后的软件仍能用它自己的卸载程序卸掉，说明安装登记也是完整的。
+            job = new UninstallJob { App = Find()! };
+            await engine.RunAsync([job], options with { FullBackup = false }, default);
+            Assert.True(job.Status == JobStatus.Succeeded, job.Message);
+            Assert.False(File.Exists(exe));
+        }
+        finally { if (saved is not null) store.Delete(store.Load().First(s => s.Id == saved.Id)); }
+        Assert.DoesNotContain(store.Load(), s => s.Id == saved!.Id);
+    }
+
+    [Fact]
+    public void Backup_folder_belongs_to_administrators_and_forged_ones_are_ignored()
+    {
+        RequireWindows();
+        using var box = new Sandbox();
+        var root = Path.Combine(box.Root, "Protected");
+        var store = new AppBackupStore(box.Layout, box.Guard, root, protect: true) { RegistryRoots = [new(Microsoft.Win32.RegistryHive.CurrentUser, "Environment")] };
+        var dir = Path.Combine(box.Layout.ProgramFiles, box.Id);
+        var file = box.MakeFile(Path.Combine(dir, "a.exe"), "a");
+        var running = store.Create(box.MakeApp(box.Id, dir), [], []);
+        running.Complete();
+        Assert.Single(store.Load());
+        var security = new DirectoryInfo(root).GetAccessControl();
+        Assert.True(security.AreAccessRulesProtected);
+        using (var user = System.Security.Principal.WindowsIdentity.GetCurrent()) security.SetOwner(user.User!);
+        new DirectoryInfo(root).SetAccessControl(security);
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        if (!me.User!.IsWellKnown(System.Security.Principal.WellKnownSidType.LocalSystemSid)) Assert.Empty(store.Load());
+        running.Discard();
+        Assert.True(File.Exists(file));
+    }
 }

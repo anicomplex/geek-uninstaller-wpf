@@ -12,6 +12,12 @@ public sealed class AppSettings
     public bool UseMotion { get; set; } = true;
     public bool UseRecycleBin { get; set; } = true;
     public bool CreateRestorePoint { get; set; } = true;
+    /// <summary>卸载前默认完整备份软件。</summary>
+    public bool FullBackup { get; set; }
+    /// <summary>完整备份保留的天数，0 表示一直保留。</summary>
+    public int BackupDays { get; set; } = 30;
+    /// <summary>卸载单个程序前先显示选项。</summary>
+    public bool AskBeforeUninstall { get; set; } = true;
     public bool SilentBatch { get; set; } = true;
     public bool AutoCleanBatch { get; set; } = true;
     /// <summary>用户信任、不再提示的检测结果。</summary>
@@ -32,6 +38,9 @@ public sealed class AppSettings
                 UseMotion = json.Bool(nameof(UseMotion), true),
                 UseRecycleBin = json.Bool(nameof(UseRecycleBin), true),
                 CreateRestorePoint = json.Bool(nameof(CreateRestorePoint), true),
+                FullBackup = json.Bool(nameof(FullBackup), false),
+                BackupDays = int.TryParse(json.String(nameof(BackupDays), "30"), out var days) && days is >= 0 and <= 3650 ? days : 30,
+                AskBeforeUninstall = json.Bool(nameof(AskBeforeUninstall), true),
                 SilentBatch = json.Bool(nameof(SilentBatch), true),
                 AutoCleanBatch = json.Bool(nameof(AutoCleanBatch), true),
                 TrustedFindings = [.. json.Strings(nameof(TrustedFindings))],
@@ -58,6 +67,9 @@ public sealed class AppSettings
                 (nameof(UseMotion), UseMotion),
                 (nameof(UseRecycleBin), UseRecycleBin),
                 (nameof(CreateRestorePoint), CreateRestorePoint),
+                (nameof(FullBackup), FullBackup),
+                (nameof(BackupDays), BackupDays.ToString()),
+                (nameof(AskBeforeUninstall), AskBeforeUninstall),
                 (nameof(SilentBatch), SilentBatch),
                 (nameof(AutoCleanBatch), AutoCleanBatch),
                 (nameof(TrustedFindings), TrustedFindings),

@@ -214,6 +214,10 @@ internal static class NativeMethods
 
     public static bool DeleteOnReboot(string path) => MoveFileExW(path, null, 0x4);
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CreateHardLinkW(string link, string existing, IntPtr security);
+
     // ---- 系统还原点 ----
     [StructLayout(LayoutKind.Sequential, Pack = 1, CharSet = CharSet.Unicode)]
     public struct RESTOREPOINTINFO

@@ -26,6 +26,21 @@ jobs:
         shell: pwsh
         run: ./build.ps1
 
+      # 完整备份的测试会真的安装、卸载、还原这两个软件。
+      - name: 下载测试用的安装包
+        shell: pwsh
+        run: |
+          $files = @(
+            @{ Name = 'PU_TEST_MSI'; Url = 'https://github.com/gerardog/gsudo/releases/download/v2.6.1/gsudo.setup.x64.msi'; Hash = 'a0049fd974f1a1e7e133ec31fbd420843e75d49459391ec343b6e7883bfcb895' }
+            @{ Name = 'PU_TEST_NSIS'; Url = 'https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.8.5/npp.8.8.5.Installer.x64.exe'; Hash = 'c6d1e5aacbf69aa18df4caf1346fd69638491a5ad0085729bae91c662d1c62bb' }
+          )
+          foreach ($file in $files) {
+            $path = Join-Path $env:RUNNER_TEMP (Split-Path $file.Url -Leaf)
+            Invoke-WebRequest $file.Url -OutFile $path -MaximumRetryCount 3 -RetryIntervalSec 5
+            if ((Get-FileHash $path).Hash -ne $file.Hash) { throw "校验不符：$path" }
+            "$($file.Name)=$path" >> $env:GITHUB_ENV
+          }
+
       - name: 测试
         shell: pwsh
         run: |

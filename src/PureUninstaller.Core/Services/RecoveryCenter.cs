@@ -208,6 +208,32 @@ public sealed class RecoveryCenter(SystemLayout layout, SafetyGuard guard, strin
         if (code != 0 || !key.Exists()) throw new InvalidOperationException($"reg.exe 返回 {code}");
     }
 
+    /// <summary>还原过、现在仍在原处、可以重新清理的项目。</summary>
+    public static List<LeftoverItem> Restorations(RecoverySession session) => session.Items.Where(i => i.Restored && i.Item.Kind != LeftoverKind.ShortcutArguments).Select(i => i.Item).ToList();
+
+    /// <summary>撤销还原：把还原回来的内容重新清理掉，会生成一条新的记录。</summary>
+    /// <returns>没有清理的原因，全部成功时为空。</returns>
+    public List<string> Undo(RecoverySession session, IEnumerable<InstalledApp> installed, LeftoverRemover remover)
+    {
+        var scanner = new LeftoverScanner(layout, guard);
+        var folders = installed.Select(scanner.GetInstallDirectory).OfType<string>().ToList();
+        var problems = new List<string>();
+        var items = Restorations(session);
+        // 还原之后又装了软件，这些位置可能已经是新装的内容。
+        foreach (var item in items.Where(i => i.Kind is LeftoverKind.Folder or LeftoverKind.File && folders.Any(f => PathUtil.SameOrInside(f, i.Path) || PathUtil.IsInside(i.Path, f))).ToList())
+        {
+            problems.Add($"{item.Path}：里面装着软件，没有动");
+            items.Remove(item);
+        }
+        var results = remover.Remove(items);
+        problems.AddRange(results.Where(r => !r.Ok).Select(r => $"{r.Item.Path}：{(r.Message.Length > 0 ? r.Message : "位置受保护")}"));
+        var done = results.Where(r => r.Ok).Select(r => r.Item).ToHashSet();
+        var rest = session.Items.Where(i => !done.Contains(i.Item)).ToList();
+        if (rest.Count == 0) Delete(session);
+        else (session with { Items = rest }).Save();
+        return problems;
+    }
+
     /// <summary>删除一条备份。回收站里的文件不受影响。</summary>
     public void Delete(RecoverySession session)
     {

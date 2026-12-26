@@ -21,13 +21,8 @@ public static class UninstallFlow
                 await ForceAsync(owner, [app]);
             return;
         }
-        else if (app.UninstallString is null && !app.IsMsi)
-        {
-            // 只登记了静默卸载命令，运行后不会再有任何提示，先问一声。
-            if (!MessageWindow.Confirm(owner, $"卸载“{app.Name}”？", "这个程序只提供静默卸载，开始后不会再弹出确认窗口。", "卸载")) return;
-        }
-        await UninstallFlow.RunAsync(owner, $"卸载 {app.Name}", [new UninstallJob { App = app }],
-            new UninstallOptions { UseRecycleBin = App.Settings.UseRecycleBin });
+        var options = app.Kind == AppKind.Store ? new UninstallOptions() : ConfirmWindow.ForSingle(owner, app);
+        if (options is not null) await RunAsync(owner, $"卸载 {app.Name}", [new UninstallJob { App = app }], options);
     }
 
     /// <returns>是否全部完成。</returns>
@@ -38,17 +33,28 @@ public static class UninstallFlow
         window.ShowDialog();
 
         if (window.ReviewLeftovers) new LeftoverWindow(vm.PendingLeftovers) { Owner = owner }.ShowDialog();
+        // 残留是否删除要等用户确认完才知道，这时再收尾。卸载程序还没结束的不动。
+        foreach (var backup in vm.Jobs.Where(j => !j.Job.StillRunning).Select(j => j.Job.Backup).OfType<AppBackupStore.Running>())
+        {
+            try { await Task.Run(backup.Settle); }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { Log.Warn($"完整备份收尾时出错：{e.Message}"); }
+        }
         if (owner is MainWindow main) await main.RefreshAfterChangeAsync();
         if (window.ShowRecovery) (owner as MainWindow)?.ShowRecovery();
-        if (window.ForceUnfinished) await ForceAsync(owner, vm.UnfinishedApps);
+        if (window.ForceUnfinished) await ForceAsync(owner, vm.UnfinishedApps, options with { CreateRestorePoint = false });
         return vm.Jobs.All(j => j.Status == JobStatus.Succeeded);
     }
 
-    public static Task<bool> ForceAsync(Window owner, IEnumerable<InstalledApp> apps)
+    /// <param name="earlier">接着上一次卸载进行时沿用它的选择，否则按设置里的默认值。</param>
+    public static Task<bool> ForceAsync(Window owner, IEnumerable<InstalledApp> apps, UninstallOptions? earlier = null)
     {
         var list = apps.ToList();
         return RunAsync(owner, list.Count == 1 ? $"强制卸载 {list[0].Name}" : $"强制卸载 {list.Count} 个程序",
             list.Select(a => new UninstallJob { App = a }),
-            new UninstallOptions { ForceOnly = true, UseRecycleBin = App.Settings.UseRecycleBin });
+            new UninstallOptions
+            {
+                ForceOnly = true, UseRecycleBin = App.Settings.UseRecycleBin,
+                CreateRestorePoint = earlier?.CreateRestorePoint ?? App.Settings.CreateRestorePoint, FullBackup = earlier?.FullBackup ?? App.Settings.FullBackup,
+            });
     }
 }

@@ -18,6 +18,8 @@ public sealed record UninstallOptions
     /// <summary>卸载前结束程序目录下的进程。</summary>
     public bool KillProcesses { get; init; }
     public bool CreateRestorePoint { get; init; }
+    /// <summary>运行卸载程序前完整备份软件。备份做不完整时不卸载。</summary>
+    public bool FullBackup { get; init; }
     public bool UseRecycleBin { get; init; } = true;
     public TimeSpan SilentTimeout { get; init; } = TimeSpan.FromMinutes(10);
 }
@@ -32,6 +34,10 @@ public sealed class UninstallJob
     public string Message { get; internal set; } = "";
     public List<LeftoverItem> Leftovers { get; internal set; } = [];
     public List<RemovalResult> Removed { get; } = [];
+    /// <summary>卸载前做的完整备份。残留处理完后要调用 <see cref="AppBackupStore.Running.Settle"/>。</summary>
+    public AppBackupStore.Running? Backup { get; internal set; }
+    /// <summary>没有等到卸载程序结束，它可能还在运行。</summary>
+    public bool StillRunning { get; internal set; }
     internal CancellationTokenSource Skip { get; } = new();
 
     /// <summary>不再等待当前卸载程序（不会终止它）。</summary>
@@ -44,6 +50,7 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
     public Func<string, CancellationToken, Task<(bool Ok, string Message)>> RemoveStoreApp { get; init; } = StoreAppProvider.RemoveAsync;
     public Func<string, string?> CreateRestorePoint { get; init; } = RestorePoint.Create;
     public string BackupRoot { get; init; } = AppPaths.BackupFolder;
+    public AppBackupStore Backups { get; init; } = AppBackupStore.Default;
     /// <summary>安装监控留下的记录，用来补充残留扫描。</summary>
     public Func<InstalledApp, IReadOnlyCollection<InstalledApp>, IEnumerable<LeftoverItem>> RecordedItems { get; init; } = (_, _) => [];
 
@@ -71,7 +78,15 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
                 continue;
             }
             Say($"—— {job.Title} ——");
-            try { await RunJobAsync(job, options, remover, cancel); }
+            try
+            {
+                if (!options.FullBackup || job.App is not { Kind: AppKind.Desktop } app) await RunJobAsync(job, options, remover, cancel);
+                else if (await BackUpAsync(job, app, cancel))
+                {
+                    try { await RunJobAsync(job, options, remover, cancel); }
+                    finally { await FinishBackupAsync(job, app, options); }
+                }
+            }
             catch (OperationCanceledException) { Set(job, JobStatus.Cancelled, "已取消"); }
             catch (Exception e)
             {
@@ -80,6 +95,51 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
             }
             Say($"{job.Title}：{job.Message}");
             BackupFolder = remover.BackupFolder;
+        }
+    }
+
+    private async Task<bool> BackUpAsync(UninstallJob job, InstalledApp app, CancellationToken cancel)
+    {
+        Set(job, JobStatus.Scanning, "正在完整备份…");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            job.Backup = await Task.Run(() =>
+            {
+                var installed = getInstalledApps();
+                return Backups.Create(app, installed, RecordedItems(app, installed), cancel);
+            }, cancel);
+            Say($"完整备份已就绪：{job.Backup.FileCount} 个文件，用时 {watch.Elapsed.TotalSeconds:0.0} 秒");
+            return true;
+        }
+        catch (BackupException e)
+        {
+            Set(job, JobStatus.Skipped, $"没有卸载，因为不能完整备份：{e.Message}");
+            return false;
+        }
+    }
+
+    private async Task FinishBackupAsync(UninstallJob job, InstalledApp app, UninstallOptions options)
+    {
+        var backup = job.Backup!;
+        try
+        {
+            // 卸载没有进行，软件还在，不需要备份。
+            if (app.RegistryKey?.Exists() == true && !job.StillRunning && !options.ForceOnly)
+            {
+                job.Backup = null;
+                await Task.Run(backup.Discard);
+                return;
+            }
+            var saved = await Task.Run(backup.Complete);
+            Say($"完整备份已保存：{saved.FileCount} 个文件，{PathUtil.FormatSize(saved.SizeBytes)}，注册表 {saved.KeyCount} 项");
+            if (saved.Missing.Count > 0) Say($"有 {saved.Missing.Count} 处文件变化不在备份里：{string.Join("；", saved.Missing.Take(5))}");
+            Set(job, job.Status, job.Message + "，已完整备份");
+        }
+        catch (Exception e)
+        {
+            Log.Error($"保存 {app.Name} 的完整备份时出错", e);
+            Set(job, job.Status, job.Message + $"，但完整备份没有保存好：{e.Message}");
         }
     }
 
@@ -172,6 +232,7 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
             try { await Task.Delay(TimeSpan.FromSeconds(10), job.Skip.Token); } catch (OperationCanceledException) { break; }
         }
 
+        job.StillRunning = result.Outcome is RunOutcome.SkippedByUser or RunOutcome.TimedOut;
         switch (result.Outcome)
         {
             case RunOutcome.FailedToStart: return (false, $"无法启动卸载程序：{result.Message}");
