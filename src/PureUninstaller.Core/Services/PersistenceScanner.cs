@@ -68,7 +68,7 @@ public static class PersistenceScanner
                     && key.GetValue("ImagePath") is string image && CommandLine.Parse(FixServicePath(image)) is { } cmd)
                 {
                     var exe = cmd.FileName;
-                    if (Path.GetFileName(exe).Equals("svchost.exe", StringComparison.OrdinalIgnoreCase))
+                    if (Compat.FileName(exe).Equals("svchost.exe", StringComparison.OrdinalIgnoreCase))
                     {
                         using var parameters = key.OpenSubKey("Parameters");
                         exe = (parameters?.GetValue("ServiceDll") ?? key.GetValue("ServiceDll")) as string ?? exe;
@@ -93,8 +93,7 @@ public static class PersistenceScanner
     internal static IEnumerable<AutoStartEntry> ScheduledTasks(string tasksFolder)
     {
         if (!Directory.Exists(tasksFolder)) yield break;
-        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
-        foreach (var file in Directory.EnumerateFiles(tasksFolder, "*", options))
+        foreach (var file in FileTree.Walk(tasksFolder).OfType<FileInfo>().Select(f => f.FullName))
         {
             var name = file[tasksFolder.TrimEnd('\\').Length..];
             if (name.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase)) continue;

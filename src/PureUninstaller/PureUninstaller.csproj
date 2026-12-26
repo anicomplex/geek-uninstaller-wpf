@@ -2,19 +2,16 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>false</SelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AssemblyTitle>净卸 - 批量卸载与流氓软件清理</AssemblyTitle>
-    <!-- 发布为单个可执行文件：dotnet publish -r win-x64 -->
-    <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <DebugType>embedded</DebugType>
+    <DebugType>none</DebugType>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
   </PropertyGroup>
+  <Import Project="..\PureUninstaller.Core\Core.props" />
   <ItemGroup>
-    <ProjectReference Include="..\PureUninstaller.Core\PureUninstaller.Core.csproj" />
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <Compile Include="..\PureUninstaller.Core\**\*.cs" Exclude="..\PureUninstaller.Core\bin\**;..\PureUninstaller.Core\obj\**" LinkBase="Core" />
     <Resource Include="Assets\app.ico" />
   </ItemGroup>
 </Project>

@@ -26,7 +26,7 @@ public class SafetyTests
     [InlineData(@"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu")] [InlineData(@"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs")]
     [InlineData(@"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup")]
     [InlineData(@"D:\Tools")] [InlineData(@"D:\Tools\Pure")] [InlineData(@"C:\Program Files\*")] [InlineData(@"C:\System Volume Information")] [InlineData(@"C:\$Recycle.Bin\x")]
-    [InlineData(@"C:\Program Files. ")] [InlineData(@"C:\Program Files\Foo:stream")]
+    [InlineData(@"C:\Program Files. ")] [InlineData(@"C:\Program Files .\")] [InlineData(@"C:\Windows.\Foo")] [InlineData(@"C:\Users \me\Documents")] [InlineData(@"C:\...")] [InlineData(@"C:\Program Files\Foo:stream")]
     public void Refuses_dangerous_folders(string? path) => Assert.False(G.CanDeleteFolder(path));
 
     [Theory]

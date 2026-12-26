@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using PureUninstaller.Core.Models;
 
@@ -11,14 +8,28 @@ public sealed class RogueRuleSet
     public string Version { get; init; } = "";
     public List<RogueRule> Rules { get; init; } = [];
 
-    private static readonly JsonSerializerOptions Options = new()
+    public static RogueRuleSet Parse(string json)
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase, ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true, WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
-    public static RogueRuleSet Parse(string json) =>
-        JsonSerializer.Deserialize<RogueRuleSet>(json, Options) ?? throw new JsonException("规则文件为空");
+        var root = JsonText.Parse(json);
+        return new RogueRuleSet
+        {
+            Version = root.String("version", ""),
+            Rules = root.Objects("rules").Select(r => new RogueRule
+            {
+                Id = r.String("id"),
+                Name = r.String("name"),
+                Level = r.Enum("level", RogueLevel.Rogue),
+                Category = r.String("category", ""),
+                Reason = r.String("reason", ""),
+                Names = r.Strings("names"),
+                Except = r.Strings("except"),
+                Publishers = r.Strings("publishers"),
+                Files = r.Strings("files"),
+                Services = r.Strings("services"),
+                Folders = r.Strings("folders"),
+            }).ToList(),
+        };
+    }
 
     public static RogueRuleSet LoadBuiltIn()
     {
@@ -38,17 +49,33 @@ public sealed class RogueRuleSet
             var ids = user.Rules.Select(r => r.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
             return (new RogueRuleSet { Version = builtIn.Version, Rules = [.. builtIn.Rules.Where(r => !ids.Contains(r.Id)), .. user.Rules] }, null);
         }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {
             return (builtIn, $"自定义规则无法读取，仅使用内置规则：{e.Message}");
         }
     }
 
-    public static string UserTemplate => JsonSerializer.Serialize(new RogueRuleSet
+    public static string UserTemplate => JsonText.Write(new (string, object?)[]
     {
-        Version = "user",
-        Rules = [new RogueRule { Id = "my-example", Name = "示例规则", Category = "自定义", Reason = "把 names 改成要识别的软件名，支持 * 通配", Names = ["这里填写软件名*"] }],
-    }, Options);
+        ("version", "user"),
+        ("rules", new object[]
+        {
+            new (string, object?)[]
+            {
+                ("id", "my-example"),
+                ("name", "示例规则"),
+                ("level", nameof(RogueLevel.Rogue)),
+                ("category", "自定义"),
+                ("reason", "把 names 改成要识别的软件名，支持 * 通配"),
+                ("names", new[] { "这里填写软件名*" }),
+                ("except", Array.Empty<string>()),
+                ("publishers", Array.Empty<string>()),
+                ("files", Array.Empty<string>()),
+                ("services", Array.Empty<string>()),
+                ("folders", Array.Empty<string>()),
+            },
+        }),
+    });
 }
 
 /// <summary>按规则库匹配已安装程序、运行中的进程、自启动项和安装目录。</summary>
@@ -94,7 +121,7 @@ public sealed class RogueDetector(SystemLayout layout, SafetyGuard guard, RogueR
                 && !apps.Any(a => !matched.Contains(a) && a.InstallLocation is { } dir && PathUtil.SameOrInside(dir, f))).ToList();
 
             bool Belongs(string file) =>
-                rule.Files.Contains(Path.GetFileName(file), StringComparer.OrdinalIgnoreCase) || folders.Any(f => PathUtil.IsInside(file, f));
+                rule.Files.Contains(Compat.FileName(file), StringComparer.OrdinalIgnoreCase) || folders.Any(f => PathUtil.IsInside(file, f));
 
             var traces = folders.Select(f => new LeftoverItem
             {

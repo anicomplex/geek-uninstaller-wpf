@@ -81,7 +81,7 @@ public sealed class LeftoverRemover(SystemLayout layout, SafetyGuard guard)
         if (!dir.Exists) return new(item, RemovalStatus.AlreadyGone);
 
         // 目录联接只删链接本身，绝不进入目标。
-        if (dir.Attributes.HasFlag(FileAttributes.ReparsePoint))
+        if (FileTree.IsLink(dir))
         {
             dir.Delete(false);
             return new(item, RemovalStatus.Deleted, "目录联接，目标未动");
@@ -99,27 +99,38 @@ public sealed class LeftoverRemover(SystemLayout layout, SafetyGuard guard)
         return SchedulePending(item, dir);
     }
 
+    /// <summary>尽量删除整棵目录树。链接只删自身；删不掉的留给重启删除处理。</summary>
     private static void TryDeleteTree(DirectoryInfo dir)
     {
-        try
+        foreach (var child in FileTree.Children(dir.FullName))
         {
-            foreach (var file in dir.EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }))
-                if (file.IsReadOnly) file.IsReadOnly = false;
-            dir.Delete(true); // .NET 的递归删除不会跟随目录联接
+            if (child is DirectoryInfo sub && !FileTree.IsLink(sub)) TryDeleteTree(sub);
+            else TryDelete(child);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* 剩余部分由重启删除处理 */ }
+        TryDelete(dir);
+
+        static void TryDelete(FileSystemInfo item)
+        {
+            try
+            {
+                if ((item.Attributes & FileAttributes.ReadOnly) != 0) item.Attributes &= ~FileAttributes.ReadOnly;
+                if (item is DirectoryInfo d) d.Delete(false);
+                else item.Delete();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>有文件被占用：能删的已经删了，剩下的登记到重启时删除。</summary>
     private static RemovalResult SchedulePending(LeftoverItem item, DirectoryInfo dir)
     {
-        var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
-        var files = dir.EnumerateFiles("*", options).Select(f => f.FullName).ToList();
+        var rest = FileTree.Walk(dir.FullName, includeLinks: true).ToList();
+        var files = rest.OfType<FileInfo>().Select(f => f.FullName).ToList();
         // 子目录必须先于父目录登记，否则重启时父目录非空会删除失败。
-        var folders = dir.EnumerateDirectories("*", options).Select(d => d.FullName).OrderByDescending(p => p.Length).Append(dir.FullName).ToList();
+        var folders = rest.OfType<DirectoryInfo>().Select(d => d.FullName).OrderByDescending(p => p.Length).Append(dir.FullName).ToList();
         var ok = files.Concat(folders).Aggregate(true, (all, p) => NativeMethods.DeleteOnReboot(p) && all);
         return ok
-            ? new(item, RemovalStatus.PendingReboot, $"{files.Count} 个文件被占用，将在重启后永久删除")
+            ? new(item, RemovalStatus.PendingReboot, (files.Count > 0 ? $"{files.Count} 个文件" : "文件夹") + "被占用，将在重启后永久删除")
             : new(item, RemovalStatus.Failed, "文件被占用，且无法登记重启删除");
     }
 
@@ -191,15 +202,14 @@ public sealed class LeftoverRemover(SystemLayout layout, SafetyGuard guard)
         if (!PathUtil.IsInside(file, layout.TasksFolder) || PathUtil.IsInside(file, Path.Combine(layout.TasksFolder, "Microsoft")))
             return new(item, RemovalStatus.Refused);
         if (!File.Exists(file)) return new(item, RemovalStatus.AlreadyGone);
-        File.Copy(file, NextBackupFile($"task-{Path.GetFileName(file)}", ".xml"));
+        File.Copy(file, NextBackupFile($"task-{Compat.FileName(file)}", ".xml"));
         var code = RunSystemTool("schtasks.exe", "/delete", "/tn", item.Path, "/f");
         return File.Exists(file) ? new(item, RemovalStatus.Failed, $"schtasks.exe 返回 {code}") : new(item, RemovalStatus.Deleted);
     }
 
     private static int RunSystemTool(string exe, params string[] args)
     {
-        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, exe)) { CreateNoWindow = true, UseShellExecute = false };
-        foreach (var arg in args) info.ArgumentList.Add(arg);
+        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, exe), Compat.JoinArguments(args)) { CreateNoWindow = true, UseShellExecute = false };
         using var process = Process.Start(info)!;
         return process.WaitForExit(20000) ? process.ExitCode : -1;
     }
@@ -212,7 +222,7 @@ public sealed class LeftoverRemover(SystemLayout layout, SafetyGuard guard)
         return ShellLink.RunSta(() =>
         {
             if (ShellLink.Read(item.Path) is not { } link) return new RemovalResult(item, RemovalStatus.Failed, "无法读取快捷方式");
-            File.Copy(item.Path, NextBackupFile(Path.GetFileNameWithoutExtension(item.Path), ".lnk"));
+            File.Copy(item.Path, NextBackupFile(Compat.FileStem(item.Path), ".lnk"));
             ShellLink.SetArguments(item.Path, BrowserShortcutScanner.StripUrls(link.Arguments));
             return new RemovalResult(item, RemovalStatus.Deleted, "已去除启动网址");
         });

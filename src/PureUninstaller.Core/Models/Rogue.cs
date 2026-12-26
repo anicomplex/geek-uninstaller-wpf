@@ -1,8 +1,5 @@
-using System.Text.Json.Serialization;
-
 namespace PureUninstaller.Core.Models;
 
-[JsonConverter(typeof(JsonStringEnumConverter<RogueLevel>))]
 public enum RogueLevel
 {
     /// <summary>以捆绑、弹窗、篡改主页等方式推广，默认勾选。</summary>

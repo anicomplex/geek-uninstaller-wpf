@@ -5,6 +5,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
+using PureUninstaller.Core;
 using PureUninstaller.Core.Models;
 using PureUninstaller.Core.Services;
 
@@ -59,7 +60,7 @@ public static class IconLoader
 
     private static BitmapSource? Extract(string path, int index)
     {
-        if (Path.GetExtension(path).ToLowerInvariant() is ".png" or ".bmp" or ".jpg") return LoadBitmap(path);
+        if (Compat.Extension(path).ToLowerInvariant() is ".png" or ".bmp" or ".jpg") return LoadBitmap(path);
         var large = new IntPtr[1];
         if (ExtractIconExW(path, index, large, null, 1) == 0 || large[0] == IntPtr.Zero)
         {
@@ -82,7 +83,7 @@ public static class IconLoader
             // 清单里写的是 StoreLogo.png，实际文件多为 StoreLogo.scale-100.png。
             var dir = Path.GetDirectoryName(logo);
             if (dir is null || !Directory.Exists(dir)) return null;
-            logo = Directory.EnumerateFiles(dir, Path.GetFileNameWithoutExtension(logo) + ".*" + Path.GetExtension(logo))
+            logo = Directory.EnumerateFiles(dir, Compat.FileStem(logo!) + ".*" + Compat.Extension(logo!))
                 .Where(f => !f.Contains("contrast", StringComparison.OrdinalIgnoreCase)).OrderBy(f => f.Length).FirstOrDefault();
         }
         return logo is null ? null : LoadBitmap(logo);

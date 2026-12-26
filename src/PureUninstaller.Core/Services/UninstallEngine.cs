@@ -153,7 +153,7 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
     {
         var command = UninstallCommandBuilder.Build(app, options.Silent);
         if (command is null) return (false, "该程序没有提供卸载命令，可使用强制删除");
-        if (Path.IsPathFullyQualified(command.Command.FileName) && !File.Exists(command.Command.FileName))
+        if (Compat.IsPathFullyQualified(command.Command.FileName) && !File.Exists(command.Command.FileName))
             return (false, "卸载程序文件已丢失，可使用强制删除");
 
         bool IsGone() => app.RegistryKey?.Exists() != true;

@@ -1,6 +1,8 @@
 # 净卸 PureUninstaller
 
-类似 Geek Uninstaller 的 Windows 卸载工具，增加了批量卸载和流氓软件一键清理。WPF / .NET 10，单文件运行，需要管理员权限，支持 Windows 10 2004 以上和 Windows 11（x64）。
+类似 Geek Uninstaller 的 Windows 卸载工具，增加了批量卸载和流氓软件一键清理。WPF / .NET Framework 4.8，单个 exe（约 360 KB），需要管理员权限，支持 Windows 10 2004 以上和 Windows 11（x64），这些系统都自带 4.8，不用另装运行库。
+
+> 目前只在 Wine 下测试过，还没有在真实的 Windows 上验证。商店应用、系统还原点和 UAC 提示在 Wine 下无法测试。
 
 ## 功能
 
@@ -34,9 +36,13 @@
 
 ## 构建
 
-安装 .NET 10 SDK 后运行 `build.ps1`，结果在 `dist`。也可以用 Visual Studio 2026 打开 `PureUninstaller.slnx`。
+安装 .NET 10 SDK（只用于编译）后运行 `build.ps1`，结果是 `dist\PureUninstaller.exe`。也可以用 Visual Studio 2026 打开 `PureUninstaller.slnx`。
 
 测试：`dotnet run --project tests/PureUninstaller.Tests`。测试使用临时目录和随机命名的 HKCU 键，不会改动已安装的程序。
+
+## 保持单文件
+
+程序只引用系统自带的程序集：JSON 用 `System.Web.Extensions`，新框架才有的少量 API 在 `Compat.cs` 里补齐，界面项目直接编译 Core 的源码。添加带 DLL 的 NuGet 包会破坏单文件，`build.ps1` 会检查并报错。
 
 ## 目录
 

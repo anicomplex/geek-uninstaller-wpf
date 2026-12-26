@@ -7,14 +7,6 @@ namespace PureUninstaller.Core.Services;
 /// <summary>卸载后查找程序遗留的文件夹、快捷方式、注册表项、服务和计划任务。</summary>
 public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
 {
-    private static readonly EnumerationOptions TopLevel = new() { IgnoreInaccessible = true };
-
-    private static readonly EnumerationOptions Deep = new()
-    {
-        RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 4,
-        AttributesToSkip = FileAttributes.ReparsePoint,
-    };
-
     /// <param name="app">已卸载（或准备强制删除）的程序，信息是卸载前采集的。</param>
     /// <param name="stillInstalled">仍然安装在本机的其他程序，它们的目录和名称会被排除。</param>
     public List<LeftoverItem> Scan(InstalledApp app, IReadOnlyCollection<InstalledApp> stillInstalled, CancellationToken ct = default)
@@ -43,7 +35,7 @@ public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
         var ownsInstallDir = false;
         if (installDir is not null && guard.CanDeleteFolder(installDir) && !SharedWithOthers(installDir))
         {
-            var leaf = NameMatcher.Normalize(Path.GetFileName(installDir));
+            var leaf = NameMatcher.Normalize(Compat.FileName(installDir));
             var named = strong.Contains(leaf)
                 || !IsVendorFolder(leaf, publisher)
                    && (strong.Any(s => leaf.Length >= 4 && (s.StartsWith(leaf, StringComparison.Ordinal) || leaf.StartsWith(s, StringComparison.Ordinal)))
@@ -60,7 +52,7 @@ public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
         foreach (var root in layout.ApplicationRoots)
         {
             ct.ThrowIfCancellationRequested();
-            foreach (var dir in SafeDirectories(root))
+            foreach (var dir in FileTree.Directories(root))
             {
                 var name = NameMatcher.Normalize(dir.Name);
                 if (name.Length == 0) continue;
@@ -68,7 +60,7 @@ public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
 
                 var isPublisher = name == publisher || strong.Any(s => s.Length > name.Length && s.StartsWith(name, StringComparison.Ordinal));
                 if (!isPublisher || name == "microsoft") continue;
-                foreach (var sub in SafeDirectories(dir.FullName))
+                foreach (var sub in FileTree.Directories(dir.FullName))
                 {
                     var subName = NameMatcher.Normalize(sub.Name);
                     Consider(sub, subName.Length > 0 && (strong.Contains(subName) || strong.Contains(name + subName)), false, "厂商目录下的同名文件夹");
@@ -112,13 +104,13 @@ public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
         var candidates = new[] { CommandLine.ParseIcon(app.DisplayIcon)?.Path, CommandLine.Parse(app.UninstallString)?.FileName };
         foreach (var candidate in candidates)
         {
-            if (PathUtil.Normalize(candidate) is not { } file || !Path.HasExtension(file)) continue;
+            if (PathUtil.Normalize(candidate) is not { } file || Compat.Extension(file).Length == 0) continue;
             if (Path.GetDirectoryName(file) is not { Length: > 3 } dir) continue;
             if (PathUtil.SameOrInside(dir, layout.Windows)
                 || dir.Contains(@"\Package Cache\", StringComparison.OrdinalIgnoreCase)
                 || dir.Contains("InstallShield Installation Information", StringComparison.OrdinalIgnoreCase)) continue;
             // 卸载程序经常放在 uninst / bin 子目录里。
-            if (Path.GetFileName(dir).ToLowerInvariant() is "uninst" or "uninstall" or "uninstaller" or "bin" or "installer")
+            if (Compat.FileName(dir).ToLowerInvariant() is "uninst" or "uninstall" or "uninstaller" or "bin" or "installer")
                 dir = Path.GetDirectoryName(dir)!;
             if (guard.CanDeleteFolder(dir)) return dir;
         }
@@ -141,7 +133,7 @@ public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
     {
         var items = new List<LeftoverItem>();
         foreach (var menu in layout.StartMenus)
-        foreach (var dir in SafeDirectories(Path.Combine(menu, "Programs")))
+        foreach (var dir in FileTree.Directories(Path.Combine(menu, "Programs")))
         {
             if (strong.Contains(NameMatcher.Normalize(dir.Name)) && guard.CanDeleteFolder(dir.FullName))
                 items.Add(Folder(dir.FullName, Confidence.High, "开始菜单文件夹", app));
@@ -167,9 +159,12 @@ public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
     public static IEnumerable<string> EnumerateShortcuts(SystemLayout layout)
     {
         var quickLaunch = Path.Combine(layout.Roaming, @"Microsoft\Internet Explorer\Quick Launch");
-        return layout.StartMenus.Append(quickLaunch).Where(Directory.Exists).SelectMany(r => Directory.EnumerateFiles(r, "*.lnk", Deep))
-            .Concat(layout.Desktops.Where(Directory.Exists).SelectMany(d => Directory.EnumerateFiles(d, "*.lnk", TopLevel)))
+        return layout.StartMenus.Append(quickLaunch).Where(Directory.Exists).SelectMany(r => Links(FileTree.Walk(r, maxDepth: 4)))
+            .Concat(layout.Desktops.Where(Directory.Exists).SelectMany(d => Links(FileTree.Children(d))))
             .Distinct(StringComparer.OrdinalIgnoreCase);
+
+        static IEnumerable<string> Links(IEnumerable<FileSystemInfo> files) =>
+            files.OfType<FileInfo>().Where(f => f.Extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase)).Select(f => f.FullName);
     }
 
     private List<LeftoverItem> ScanRegistry(InstalledApp app, HashSet<string> strong, string publisher, string? installDir)
@@ -241,12 +236,6 @@ public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
             return key?.GetSubKeyNames() ?? [];
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return []; }
-    }
-
-    private static IEnumerable<DirectoryInfo> SafeDirectories(string path)
-    {
-        try { return Directory.Exists(path) ? new DirectoryInfo(path).EnumerateDirectories("*", TopLevel).ToList() : []; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
     private static LeftoverItem Folder(string path, Confidence confidence, string reason, InstalledApp app) => new()

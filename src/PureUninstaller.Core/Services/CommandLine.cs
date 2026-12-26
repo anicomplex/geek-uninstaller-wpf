@@ -16,7 +16,7 @@ public sealed record CommandLine(string FileName, string Arguments)
     /// </summary>
     public static CommandLine? Parse(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw)) return null;
+        if (raw.IsBlank()) return null;
         var text = Environment.ExpandEnvironmentVariables(raw.Trim().Trim('\0'));
 
         if (text.StartsWith('"'))
@@ -32,7 +32,7 @@ public sealed record CommandLine(string FileName, string Arguments)
         {
             firstMatch ??= m;
             var file = m.Groups["file"].Value;
-            if (System.IO.Path.IsPathFullyQualified(file) && File.Exists(file))
+            if (Compat.IsPathFullyQualified(file) && File.Exists(file))
                 return Create(file, m.Groups["args"].Value);
 
             // 从当前匹配结尾之后继续寻找更长的前缀。
@@ -40,7 +40,7 @@ public sealed record CommandLine(string FileName, string Arguments)
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             if (!next.Success) break;
             var longer = file + next.Value;
-            if (System.IO.Path.IsPathFullyQualified(longer) && File.Exists(longer))
+            if (Compat.IsPathFullyQualified(longer) && File.Exists(longer))
                 return Create(longer, text[longer.Length..]);
             break;
         }
@@ -58,7 +58,7 @@ public sealed record CommandLine(string FileName, string Arguments)
         // 裸文件名一律解析到 System32，不走搜索路径，防止被同名程序劫持。
         if (!file.Contains('\\') && !file.Contains('/'))
         {
-            var stem = System.IO.Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
+            var stem = Compat.FileStem(file).ToLowerInvariant();
             if (stem == "powershell")
                 file = System.IO.Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
             else if (SystemTools.Contains(stem))
@@ -70,7 +70,7 @@ public sealed record CommandLine(string FileName, string Arguments)
     /// <summary>从 DisplayIcon（形如 <c>C:\a\b.exe,0</c>）中取出文件路径与图标索引。</summary>
     public static (string Path, int Index)? ParseIcon(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw)) return null;
+        if (raw.IsBlank()) return null;
         var text = Environment.ExpandEnvironmentVariables(raw.Trim()).Replace("\"", "");
         var index = 0;
         var comma = text.LastIndexOf(',');
@@ -84,7 +84,7 @@ public sealed record CommandLine(string FileName, string Arguments)
     }
 
     public bool FileIs(string name) =>
-        string.Equals(System.IO.Path.GetFileName(FileName), name, StringComparison.OrdinalIgnoreCase);
+        string.Equals(Compat.FileName(FileName), name, StringComparison.OrdinalIgnoreCase);
 
     public override string ToString() => Arguments.Length == 0 ? $"\"{FileName}\"" : $"\"{FileName}\" {Arguments}";
 }

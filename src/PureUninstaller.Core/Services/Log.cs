@@ -12,7 +12,7 @@ public static class AppPaths
 
 public static class Log
 {
-    private static readonly Lock Gate = new();
+    private static readonly object Gate = new();
 
     public static void Info(string message) => Write("INFO", message);
     public static void Warn(string message) => Write("WARN", message);

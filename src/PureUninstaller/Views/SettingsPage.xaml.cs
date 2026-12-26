@@ -31,7 +31,7 @@ public partial class SettingsPage : UserControl
 
     private void OnTheme(object sender, RoutedEventArgs e)
     {
-        App.Settings.Theme = Enum.Parse<ThemeChoice>((string)((RadioButton)sender).Tag);
+        App.Settings.Theme = (ThemeChoice)Enum.Parse(typeof(ThemeChoice), (string)((RadioButton)sender).Tag);
         App.SaveSettings();
         ThemeManager.Apply(App.Settings.Theme);
     }

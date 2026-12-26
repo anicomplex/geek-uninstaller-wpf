@@ -5,17 +5,20 @@ public static class PathUtil
     /// <summary>规范化为不带尾部分隔符的绝对路径；不是合法的本地盘符路径时返回 null。</summary>
     public static string? Normalize(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path)) return null;
+        if (path.IsBlank()) return null;
         var text = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"').Trim()).Replace('/', '\\');
-        if (text.Length < 3 || !char.IsAsciiLetter(text[0]) || text[1] != ':' || text[2] != '\\') return null;
-        // 末尾的点和空格会被 Win32 悄悄去掉，通配符则根本不该出现在这里。
-        if (text.IndexOfAny(['*', '?', '<', '>', '|']) >= 0 || text.IndexOf(':', 2) >= 0) return null;
+        if (text.Length < 3 || !Compat.IsAsciiLetter(text[0]) || text[1] != ':' || text[2] != '\\') return null;
+        // 通配符不该出现在这里；引号等非法字符会让 .NET Framework 的 Path 方法抛异常，所以先行排除。
+        if (text.Any(c => c < ' ' || "*?<>|\"".IndexOf(c) >= 0) || text.IndexOf(':', 2) >= 0) return null;
         try
         {
             var full = Path.GetFullPath(text);
             // 8.3 短路径（PROGRA~1）展开为长路径，否则会绕过保护名单。
             if (full.Contains('~')) full = Native.NativeMethods.GetLongPath(full) ?? full;
-            return full.Length <= 3 ? full : full.TrimEnd('\\');
+            // Win32 会忽略末尾的点和空格，不同版本的框架处理不一，这里统一去掉；中间某一级带有它们时含义不明，直接拒绝。
+            full = full.TrimEnd('\\', '.', ' ');
+            if (full.Length <= 3) return full.Substring(0, 2) + "\\";
+            return full.Split('\\').Any(part => part.EndsWith('.') || part.EndsWith(' ')) ? null : full;
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
         {
@@ -33,25 +36,14 @@ public static class PathUtil
 
     public static bool SameOrInside(string child, string parent) => Same(child, parent) || IsInside(child, parent);
 
-    private static readonly EnumerationOptions Recursive = new()
-    {
-        RecurseSubdirectories = true,
-        IgnoreInaccessible = true,
-        AttributesToSkip = FileAttributes.ReparsePoint,
-    };
-
     public static long GetDirectorySize(string path, CancellationToken ct = default)
     {
         long total = 0;
-        try
+        foreach (var file in FileTree.Walk(path).OfType<FileInfo>())
         {
-            foreach (var file in new DirectoryInfo(path).EnumerateFiles("*", Recursive))
-            {
-                ct.ThrowIfCancellationRequested();
-                try { total += file.Length; } catch (IOException) { }
-            }
+            ct.ThrowIfCancellationRequested();
+            try { total += file.Length; } catch (IOException) { }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return total;
     }
 

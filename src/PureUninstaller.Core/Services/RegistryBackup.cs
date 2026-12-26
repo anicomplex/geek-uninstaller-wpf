@@ -64,6 +64,6 @@ public static class RegistryBackup
     private static void Hex(StringBuilder sb, int? type, byte[] data)
     {
         sb.Append(type is null ? "hex:" : $"hex({type:x}):");
-        sb.AppendJoin(',', data.Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
+        sb.Append(string.Join(",", data.Select(b => b.ToString("x2", CultureInfo.InvariantCulture))));
     }
 }

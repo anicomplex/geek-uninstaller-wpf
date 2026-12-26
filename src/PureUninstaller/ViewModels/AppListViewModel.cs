@@ -3,7 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Data;
-using CommunityToolkit.Mvvm.ComponentModel;
+using PureUninstaller.Core;
 using PureUninstaller.Core.Models;
 using PureUninstaller.Core.Services;
 using PureUninstaller.Infrastructure;
@@ -11,7 +11,7 @@ using PureUninstaller.Infrastructure;
 namespace PureUninstaller.ViewModels;
 
 /// <summary>桌面程序页和商店应用页共用的列表。</summary>
-public sealed partial class AppListViewModel : ObservableObject
+public sealed class AppListViewModel : ObservableObject
 {
     private readonly Func<List<InstalledApp>> _load;
     private CancellationTokenSource _background = new();
@@ -31,13 +31,26 @@ public sealed partial class AppListViewModel : ObservableObject
     public ICollectionView View { get; }
     public bool Loaded { get; private set; }
 
-    [ObservableProperty] private string _search = "";
-    [ObservableProperty] private bool _isLoading;
-    [ObservableProperty] private string _error = "";
-    [ObservableProperty] private string _summary = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(BatchText))] private int _checkedCount;
-    [ObservableProperty] private bool? _allChecked = false;
-    [ObservableProperty] private string _emptyText = "";
+    public string Search
+    {
+        get;
+        set
+        {
+            if (!Set(ref field, value)) return;
+            View.Refresh();
+            UpdateSummary();
+        }
+    } = "";
+    public bool IsLoading { get; set => Set(ref field, value); }
+    public string Error { get; set => Set(ref field, value); } = "";
+    public string Summary { get; set => Set(ref field, value); } = "";
+    public int CheckedCount
+    {
+        get;
+        private set { if (Set(ref field, value)) OnPropertyChanged(nameof(BatchText)); }
+    }
+    public bool? AllChecked { get; set => Set(ref field, value); } = false;
+    public string EmptyText { get; set => Set(ref field, value); } = "";
 
     public string BatchText => CheckedCount > 0 ? $"批量卸载 ({CheckedCount})" : "批量卸载";
 
@@ -117,12 +130,6 @@ public sealed partial class AppListViewModel : ObservableObject
         Search.Trim() is not { Length: > 0 } q
         || q.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w =>
             item.Name.Contains(w, StringComparison.CurrentCultureIgnoreCase) || item.Publisher.Contains(w, StringComparison.CurrentCultureIgnoreCase));
-
-    partial void OnSearchChanged(string value)
-    {
-        View.Refresh();
-        UpdateSummary();
-    }
 
     /// <summary>表头复选框：只作用于当前搜索结果。</summary>
     public void ToggleVisible(bool value)

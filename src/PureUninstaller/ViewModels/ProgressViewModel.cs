@@ -1,17 +1,17 @@
 using System.Collections.ObjectModel;
 using System.Windows;
-using CommunityToolkit.Mvvm.ComponentModel;
+using PureUninstaller.Infrastructure;
 using PureUninstaller.Core.Models;
 using PureUninstaller.Core.Services;
 
 namespace PureUninstaller.ViewModels;
 
-public sealed partial class JobViewModel(UninstallJob job) : ObservableObject
+public sealed class JobViewModel(UninstallJob job) : ObservableObject
 {
     public UninstallJob Job { get; } = job;
     public string Title => Job.Title;
-    [ObservableProperty] private JobStatus _status = job.Status;
-    [ObservableProperty] private string _message = "等待中";
+    public JobStatus Status { get; set => Set(ref field, value); } = job.Status;
+    public string Message { get; set => Set(ref field, value); } = "等待中";
 
     public void Refresh()
     {
@@ -20,7 +20,7 @@ public sealed partial class JobViewModel(UninstallJob job) : ObservableObject
     }
 }
 
-public sealed partial class ProgressViewModel : ObservableObject
+public sealed class ProgressViewModel : ObservableObject
 {
     private readonly CancellationTokenSource _cancel = new();
     private readonly UninstallOptions _options;
@@ -41,15 +41,15 @@ public sealed partial class ProgressViewModel : ObservableObject
     public string Title { get; }
     public ObservableCollection<JobViewModel> Jobs { get; }
 
-    [ObservableProperty] private bool _isRunning;
-    [ObservableProperty] private string _headline = "准备中…";
-    [ObservableProperty] private int _done;
-    [ObservableProperty] private bool _canSkip;
-    [ObservableProperty] private string _logText = "";
-    [ObservableProperty] private int _leftoverCount;
-    [ObservableProperty] private int _unfinishedCount;
-    [ObservableProperty] private string? _backupFolder;
-    [ObservableProperty] private bool _cancelRequested;
+    public bool IsRunning { get; set => Set(ref field, value); }
+    public string Headline { get; set => Set(ref field, value); } = "准备中…";
+    public int Done { get; set => Set(ref field, value); }
+    public bool CanSkip { get; set => Set(ref field, value); }
+    public string LogText { get; set => Set(ref field, value); } = "";
+    public int LeftoverCount { get; set => Set(ref field, value); }
+    public int UnfinishedCount { get; set => Set(ref field, value); }
+    public string? BackupFolder { get; set => Set(ref field, value); }
+    public bool CancelRequested { get; set => Set(ref field, value); }
 
     public IReadOnlyList<LeftoverItem> PendingLeftovers => Jobs.SelectMany(j => j.Job.Leftovers).ToList();
     public IReadOnlyList<InstalledApp> UnfinishedApps => Jobs.Where(j => j.Status is JobStatus.NeedsConfirmation or JobStatus.Failed && j.Job.App is { Kind: AppKind.Desktop })

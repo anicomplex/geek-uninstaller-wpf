@@ -1,5 +1,6 @@
 using PureUninstaller.Core.Models;
 using Windows.ApplicationModel;
+using Windows.Foundation;
 using Windows.Management.Deployment;
 
 namespace PureUninstaller.Core.Services;
@@ -42,7 +43,13 @@ public static class StoreAppProvider
     {
         try
         {
-            var result = await new PackageManager().RemovePackageAsync(packageFullName).AsTask(ct);
+            // 不用 AsTask 扩展方法：它会引入一个系统自带版本对不上的 System.Runtime.WindowsRuntime 引用。
+            var operation = new PackageManager().RemovePackageAsync(packageFullName);
+            var done = new TaskCompletionSource<AsyncStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+            operation.Completed = (_, status) => done.TrySetResult(status);
+            using (ct.Register(operation.Cancel)) await done.Task;
+            if (done.Task.Result == AsyncStatus.Canceled) throw new OperationCanceledException(ct);
+            var result = operation.GetResults();
             return result.ExtendedErrorCode is { } error ? (false, result.ErrorText is { Length: > 0 } t ? t : error.Message) : (true, "");
         }
         catch (Exception e) when (e is not OperationCanceledException) { return (false, e.Message); }

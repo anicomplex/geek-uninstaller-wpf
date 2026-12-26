@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using Microsoft.Win32;
+using PureUninstaller.Core;
 using PureUninstaller.Core.Models;
 using PureUninstaller.Core.Services;
 using PureUninstaller.Infrastructure;
@@ -213,7 +214,7 @@ public partial class AppPage : UserControl
     {
         var dialog = new SaveFileDialog { Filter = "网页 (*.html)|*.html|表格 (*.csv)|*.csv", FileName = $"已安装程序-{DateTime.Now:yyyyMMdd}" };
         if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
-        var csv = Path.GetExtension(dialog.FileName).Equals(".csv", StringComparison.OrdinalIgnoreCase);
+        var csv = Compat.Extension(dialog.FileName).Equals(".csv", StringComparison.OrdinalIgnoreCase);
         try { File.WriteAllText(dialog.FileName, csv ? AppListExporter.ToCsv(Vm.VisibleApps) : AppListExporter.ToHtml(Vm.VisibleApps), new UTF8Encoding(true)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { MessageWindow.Show(Window.GetWindow(this), "导出失败", ex.Message); }
     }

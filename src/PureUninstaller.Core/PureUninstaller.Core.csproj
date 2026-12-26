@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- 单独编译供测试使用；界面项目直接编译同一份源码，以便产出单个 exe。 -->
+  <Import Project="Core.props" />
   <ItemGroup>
-    <EmbeddedResource Include="Rules\rogue-rules.json" LogicalName="rogue-rules.json" />
     <InternalsVisibleTo Include="PureUninstaller.Tests" />
   </ItemGroup>
 </Project>

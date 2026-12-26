@@ -1,17 +1,17 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Data;
-using CommunityToolkit.Mvvm.ComponentModel;
+using PureUninstaller.Infrastructure;
 using PureUninstaller.Core.Models;
 using PureUninstaller.Core.Services;
 
 namespace PureUninstaller.ViewModels;
 
-public sealed partial class RogueItemViewModel(RogueFinding finding) : ObservableObject
+public sealed class RogueItemViewModel(RogueFinding finding) : ObservableObject
 {
     public RogueFinding Finding { get; } = finding;
 
-    [ObservableProperty] private bool _isChecked = finding.Rule.Level == RogueLevel.Rogue;
+    public bool IsChecked { get; set => Set(ref field, value); } = finding.Rule.Level == RogueLevel.Rogue;
 
     public string Title => Finding.Title;
     public string Category => Finding.Rule.Category;
@@ -48,7 +48,7 @@ public sealed partial class RogueItemViewModel(RogueFinding finding) : Observabl
         .Concat(Finding.Traces.Select(t => $"{LeftoverItemViewModel.KindName(t.Kind)}  {t.Path}{(t.ValueName is null ? "" : $" → {t.ValueName}")}")));
 }
 
-public sealed partial class RogueViewModel : ObservableObject
+public sealed class RogueViewModel : ObservableObject
 {
     private CancellationTokenSource? _scan;
 
@@ -61,12 +61,12 @@ public sealed partial class RogueViewModel : ObservableObject
     public ObservableCollection<RogueItemViewModel> Items { get; } = [];
     public ICollectionView View { get; }
 
-    [ObservableProperty] private bool _isScanning;
-    [ObservableProperty] private bool _hasScanned;
-    [ObservableProperty] private string _progress = "";
-    [ObservableProperty] private string _headline = "还没有扫描";
-    [ObservableProperty] private string _warning = "";
-    [ObservableProperty] private int _checkedCount;
+    public bool IsScanning { get; set => Set(ref field, value); }
+    public bool HasScanned { get; set => Set(ref field, value); }
+    public string Progress { get; set => Set(ref field, value); } = "";
+    public string Headline { get; set => Set(ref field, value); } = "还没有扫描";
+    public string Warning { get; set => Set(ref field, value); } = "";
+    public int CheckedCount { get; set => Set(ref field, value); }
 
     public IReadOnlyList<RogueFinding> CheckedFindings => Items.Where(i => i.IsChecked).Select(i => i.Finding).ToList();
 

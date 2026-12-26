@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using PureUninstaller.Core;
 using PureUninstaller.Core.Services;
 using PureUninstaller.ViewModels;
 
@@ -46,6 +47,6 @@ public partial class RoguePage : UserControl
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllText(file, RogueRuleSet.UserTemplate);
         }
-        Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "notepad.exe")) { ArgumentList = { file } });
+        Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "notepad.exe"), Compat.JoinArguments(file)));
     }
 }

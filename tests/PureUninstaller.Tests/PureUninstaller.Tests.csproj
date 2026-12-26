@@ -1,8 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <SelfContained>true</SelfContained>
     <IsPackable>false</IsPackable>
     <NoWarn>$(NoWarn);xUnit1051</NoWarn>
   </PropertyGroup>
@@ -10,8 +8,10 @@
     <PackageReference Include="xunit.v3" Version="3.2.0" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.0" />
+    <PackageReference Include="PolySharp" Version="1.17.1" PrivateAssets="all" />
     <ProjectReference Include="..\..\src\PureUninstaller.Core\PureUninstaller.Core.csproj" />
     <Using Include="Xunit" />
+    <Using Include="PureUninstaller.Core" />
     <Using Include="PureUninstaller.Core.Models" />
     <Using Include="PureUninstaller.Core.Services" />
   </ItemGroup>

@@ -112,6 +112,10 @@ public class LeftoverTests
         Assert.True(Directory.Exists(box.Layout.ProgramFiles));
     }
 
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.U1)]
+    private static extern bool CreateSymbolicLinkW(string link, string target, int flags);
+
     [Fact]
     public void Junction_target_survives()
     {
@@ -119,8 +123,9 @@ public class LeftoverTests
         var precious = box.MakeFile(Path.Combine(box.Root, "Precious", "keep.txt"));
         var dir = Path.Combine(box.Layout.ProgramFiles, "Linky");
         box.MakeFile(Path.Combine(dir, "a.txt"));
-        try { Directory.CreateSymbolicLink(Path.Combine(dir, "link"), Path.GetDirectoryName(precious)!); }
-        catch (IOException) { Assert.Skip("当前环境不能创建符号链接"); }
+        var link = Path.Combine(dir, "link");
+        // Wine 的实现会返回成功却不创建链接，因此必须确认链接真的有效。
+        if (!CreateSymbolicLinkW(link, Path.GetDirectoryName(precious)!, 1) || !File.Exists(Path.Combine(link, "keep.txt"))) Assert.Skip("当前环境不能创建符号链接");
         box.Remover().Remove([new() { Kind = LeftoverKind.Folder, Path = dir }]);
         Assert.False(Directory.Exists(dir));
         Assert.True(File.Exists(precious));
@@ -144,8 +149,8 @@ public class LeftoverTests
         Assert.False(parent.Exists());
 
         var file = Assert.Single(Directory.GetFiles(remover.BackupFolder!, "*.reg"));
-        Assert.Equal(new byte[] { 0xFF, 0xFE }, File.ReadAllBytes(file)[..2]);
-        using (var p = System.Diagnostics.Process.Start(Path.Combine(Environment.SystemDirectory, "reg.exe"), ["import", file])) p.WaitForExit();
+        Assert.Equal(new byte[] { 0xFF, 0xFE }, File.ReadAllBytes(file).Take(2).ToArray());
+        using (var p = System.Diagnostics.Process.Start(Path.Combine(Environment.SystemDirectory, "reg.exe"), Compat.JoinArguments("import", file))) p.WaitForExit();
         Assert.Equal(before, RegistryBackup.Export(parent));
         Registry.CurrentUser.DeleteSubKeyTree(parent.Path, false);
     }

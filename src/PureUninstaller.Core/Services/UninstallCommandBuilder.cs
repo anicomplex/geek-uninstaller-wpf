@@ -7,13 +7,11 @@ namespace PureUninstaller.Core.Services;
 public sealed record UninstallCommand(CommandLine Command, InstallerType Type, bool IsSilent);
 
 /// <summary>识别安装包类型并生成卸载命令，静默参数只在类型明确时才追加。</summary>
-public static partial class UninstallCommandBuilder
+public static class UninstallCommandBuilder
 {
-    [GeneratedRegex(@"\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}")]
-    private static partial Regex GuidPattern();
+    private static readonly Regex GuidPattern = new(@"\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}", RegexOptions.Compiled);
 
-    [GeneratedRegex(@"^unins\d{3}\.exe$", RegexOptions.IgnoreCase)]
-    private static partial Regex InnoUninstaller();
+    private static readonly Regex InnoUninstaller = new(@"^unins\d{3}\.exe$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public static InstallerType Detect(InstalledApp app)
     {
@@ -22,8 +20,8 @@ public static partial class UninstallCommandBuilder
         if (cmd is null) return app.IsMsi ? InstallerType.Msi : InstallerType.Unknown;
         if (cmd.FileIs("msiexec.exe")) return InstallerType.Msi;
 
-        var file = Path.GetFileName(cmd.FileName);
-        if (InnoUninstaller().IsMatch(file) || app.KeyName.EndsWith("_is1", StringComparison.OrdinalIgnoreCase)) return InstallerType.Inno;
+        var file = Compat.FileName(cmd.FileName);
+        if (InnoUninstaller.IsMatch(file) || app.KeyName.EndsWith("_is1", StringComparison.OrdinalIgnoreCase)) return InstallerType.Inno;
         if (file.Equals("Update.exe", StringComparison.OrdinalIgnoreCase)
             && cmd.Arguments.Contains("--uninstall", StringComparison.OrdinalIgnoreCase)) return InstallerType.Squirrel;
         if (cmd.FileName.Contains("InstallShield Installation Information", StringComparison.OrdinalIgnoreCase)) return InstallerType.InstallShield;
@@ -41,7 +39,7 @@ public static partial class UninstallCommandBuilder
         if (type == InstallerType.Msi)
         {
             var source = $"{app.UninstallString} {app.KeyName}";
-            var code = GuidPattern().Match(source);
+            var code = GuidPattern.Match(source);
             if (code.Success)
             {
                 var msiexec = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
@@ -66,7 +64,7 @@ public static partial class UninstallCommandBuilder
     {
         if (app.Kind == AppKind.Store) return false;
         var file = Build(app, silent: false)?.Command.FileName;
-        return file is null || Path.IsPathFullyQualified(file) && !File.Exists(file);
+        return file is null || Compat.IsPathFullyQualified(file) && !File.Exists(file);
     }
 
     public static bool SupportsSilent(InstalledApp app) =>
@@ -85,7 +83,7 @@ public static partial class UninstallCommandBuilder
     {
         var existing = current.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var missing = extra.Where(e => !existing.Contains(e, StringComparer.OrdinalIgnoreCase));
-        return string.Join(' ', new[] { current }.Concat(missing)).Trim();
+        return string.Join(" ", new[] { current }.Concat(missing)).Trim();
     }
 
     private static bool FileContains(string path, params string[] markers)
@@ -95,8 +93,8 @@ public static partial class UninstallCommandBuilder
             if (!File.Exists(path)) return false;
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var buffer = new byte[(int)Math.Min(stream.Length, 4 * 1024 * 1024)];
-            stream.ReadExactly(buffer);
-            return markers.Any(m => buffer.AsSpan().IndexOf(Encoding.ASCII.GetBytes(m)) >= 0);
+            for (int read, at = 0; at < buffer.Length && (read = stream.Read(buffer, at, buffer.Length - at)) > 0;) at += read;
+            return markers.Any(m => buffer.IndexOf(Encoding.ASCII.GetBytes(m)) >= 0);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }

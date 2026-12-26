@@ -1,16 +1,16 @@
 using System.Windows.Media;
-using CommunityToolkit.Mvvm.ComponentModel;
+using PureUninstaller.Infrastructure;
 using PureUninstaller.Core.Models;
 using PureUninstaller.Core.Services;
 
 namespace PureUninstaller.ViewModels;
 
-public sealed partial class AppItemViewModel(InstalledApp app) : ObservableObject
+public sealed class AppItemViewModel(InstalledApp app) : ObservableObject
 {
     public InstalledApp App { get; } = app;
 
-    [ObservableProperty] private bool _isChecked;
-    [ObservableProperty] private ImageSource? _icon;
+    public bool IsChecked { get; set => Set(ref field, value); }
+    public ImageSource? Icon { get; set => Set(ref field, value); }
 
     public string Name => App.Name;
     public string Version => App.Version;

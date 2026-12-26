@@ -1,10 +1,5 @@
-using System.Text.Encodings.Web;
-using System.Text.Json;
-using System.Text.Json.Serialization;
-
 namespace PureUninstaller.Core.Services;
 
-[JsonConverter(typeof(JsonStringEnumConverter<ThemeChoice>))]
 public enum ThemeChoice { System, Light, Dark }
 
 public sealed class AppSettings
@@ -17,12 +12,23 @@ public sealed class AppSettings
     /// <summary>用户信任、不再提示的检测结果。</summary>
     public HashSet<string> TrustedFindings { get; set; } = [];
 
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
     public static AppSettings Load(string file)
     {
-        try { return File.Exists(file) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file), Options) ?? new() : new(); }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        try
+        {
+            if (!File.Exists(file)) return new();
+            var json = JsonText.Parse(File.ReadAllText(file));
+            return new AppSettings
+            {
+                Theme = json.Enum(nameof(Theme), ThemeChoice.System),
+                UseRecycleBin = json.Bool(nameof(UseRecycleBin), true),
+                CreateRestorePoint = json.Bool(nameof(CreateRestorePoint), true),
+                SilentBatch = json.Bool(nameof(SilentBatch), true),
+                AutoCleanBatch = json.Bool(nameof(AutoCleanBatch), true),
+                TrustedFindings = [.. json.Strings(nameof(TrustedFindings))],
+            };
+        }
+        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {
             Log.Warn($"设置文件无法读取，使用默认设置：{e.Message}");
             return new();
@@ -34,7 +40,15 @@ public sealed class AppSettings
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, JsonSerializer.Serialize(this, Options));
+            File.WriteAllText(file, JsonText.Write(new (string, object?)[]
+            {
+                (nameof(Theme), Theme.ToString()),
+                (nameof(UseRecycleBin), UseRecycleBin),
+                (nameof(CreateRestorePoint), CreateRestorePoint),
+                (nameof(SilentBatch), SilentBatch),
+                (nameof(AutoCleanBatch), AutoCleanBatch),
+                (nameof(TrustedFindings), TrustedFindings),
+            }));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"设置保存失败：{e.Message}"); }
     }

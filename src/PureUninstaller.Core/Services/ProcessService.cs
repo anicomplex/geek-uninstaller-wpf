@@ -14,9 +14,9 @@ public static class ProcessService
         {
             using (process)
             {
-                if (process.Id is 0 or 4 || process.Id == Environment.ProcessId) continue;
+                if (process.Id is 0 or 4 || process.Id == Compat.ProcessId) continue;
                 if (NativeMethods.GetProcessPath(process.Id) is { } path)
-                    list.Add(new RunningProcess(process.Id, System.IO.Path.GetFileName(path), path));
+                    list.Add(new RunningProcess(process.Id, Compat.FileName(path), path));
             }
         }
         return list;

@@ -1,18 +1,18 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Data;
-using CommunityToolkit.Mvvm.ComponentModel;
+using PureUninstaller.Infrastructure;
 using PureUninstaller.Core.Models;
 using PureUninstaller.Core.Services;
 
 namespace PureUninstaller.ViewModels;
 
-public sealed partial class LeftoverItemViewModel(LeftoverItem item) : ObservableObject
+public sealed class LeftoverItemViewModel(LeftoverItem item) : ObservableObject
 {
     public LeftoverItem Item { get; } = item;
 
-    [ObservableProperty] private bool _isChecked = item.Confidence == Confidence.High;
-    [ObservableProperty] private string _result = "";
+    public bool IsChecked { get; set => Set(ref field, value); } = item.Confidence == Confidence.High;
+    public string Result { get; set => Set(ref field, value); } = "";
 
     public string Kind => KindName(Item.Kind);
     public string Path => Item.ValueName is null ? Item.Path : $"{Item.Path} → {Item.ValueName}";
@@ -34,7 +34,7 @@ public sealed partial class LeftoverItemViewModel(LeftoverItem item) : Observabl
     };
 }
 
-public sealed partial class LeftoverViewModel : ObservableObject
+public sealed class LeftoverViewModel : ObservableObject
 {
     public LeftoverViewModel(IEnumerable<LeftoverItem> items)
     {
@@ -49,10 +49,10 @@ public sealed partial class LeftoverViewModel : ObservableObject
     public ObservableCollection<LeftoverItemViewModel> Items { get; }
     public ICollectionView View { get; }
 
-    [ObservableProperty] private bool _isBusy;
-    [ObservableProperty] private int _checkedCount;
-    [ObservableProperty] private string _summary = "";
-    [ObservableProperty] private bool? _allChecked;
+    public bool IsBusy { get; set => Set(ref field, value); }
+    public int CheckedCount { get; set => Set(ref field, value); }
+    public string Summary { get; set => Set(ref field, value); } = "";
+    public bool? AllChecked { get; set => Set(ref field, value); }
 
     public void ToggleAll(bool value)
     {

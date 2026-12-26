@@ -5,16 +5,13 @@ using PureUninstaller.Core.Models;
 namespace PureUninstaller.Core.Services;
 
 /// <summary>把程序名、厂商名归一化，用来和文件夹名、注册表键名比较。只做相等比较，不做模糊包含。</summary>
-public static partial class NameMatcher
+public static class NameMatcher
 {
-    [GeneratedRegex(@"[\(（\[【].*?[\)）\]】]")]
-    private static partial Regex Bracketed();
+    private static readonly Regex Bracketed = new(@"[\(（\[【].*?[\)）\]】]", RegexOptions.Compiled);
 
-    [GeneratedRegex(@"(?<![\p{L}\d])v?\d+(\.\d+)+[a-z]?\d*(?![\p{L}\d])|(?<![\p{L}\d])(x64|x86|x32|64[- ]?bit|32[- ]?bit|64位|32位|win64|win32|amd64|arm64|version|版本|zh-cn|en-us|build)(?![\p{L}\d])", RegexOptions.IgnoreCase)]
-    private static partial Regex Noise();
+    private static readonly Regex Noise = new(@"(?<![\p{L}\d])v?\d+(\.\d+)+[a-z]?\d*(?![\p{L}\d])|(?<![\p{L}\d])(x64|x86|x32|64[- ]?bit|32[- ]?bit|64位|32位|win64|win32|amd64|arm64|version|版本|zh-cn|en-us|build)(?![\p{L}\d])", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    [GeneratedRegex(@"\b(incorporated|inc|llc|ltd|limited|corporation|corp|company|co|gmbh|s\.?r\.?o|a\.?s|b\.?v|pty|foundation|team|software|technologies|technology)\b\.?|股份有限公司|有限责任公司|有限公司|科技|网络|技术|信息|软件", RegexOptions.IgnoreCase)]
-    private static partial Regex CompanySuffix();
+    private static readonly Regex CompanySuffix = new(@"\b(incorporated|inc|llc|ltd|limited|corporation|corp|company|co|gmbh|s\.?r\.?o|a\.?s|b\.?v|pty|foundation|team|software|technologies|technology)\b\.?|股份有限公司|有限责任公司|有限公司|科技|网络|技术|信息|软件", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>太常见的名字，用来匹配必然误伤。</summary>
     private static readonly HashSet<string> Generic = new(StringComparer.Ordinal)
@@ -30,10 +27,10 @@ public static partial class NameMatcher
 
     public static string Normalize(string? name)
     {
-        if (string.IsNullOrWhiteSpace(name)) return "";
+        if (name.IsBlank()) return "";
         var text = name.Normalize(NormalizationForm.FormKC);
-        text = Bracketed().Replace(text, " ");
-        text = Noise().Replace(text, " ");
+        text = Bracketed.Replace(text, " ");
+        text = Noise.Replace(text, " ");
         var sb = new StringBuilder(text.Length);
         foreach (var c in text)
             if (char.IsLetterOrDigit(c) || c is '+' or '#') sb.Append(char.ToLowerInvariant(c));
@@ -41,7 +38,7 @@ public static partial class NameMatcher
     }
 
     public static string NormalizePublisher(string? publisher) =>
-        string.IsNullOrWhiteSpace(publisher) ? "" : Normalize(CompanySuffix().Replace(publisher, " "));
+        publisher.IsBlank() ? "" : Normalize(CompanySuffix.Replace(publisher, " "));
 
     public static bool IsUsable(string normalized)
     {
@@ -86,11 +83,11 @@ public static partial class NameMatcher
             if (IsUsable(n)) set.Add(n);
         }
 
-        if (installDirectory is not null) Add(Path.GetFileName(installDirectory));
+        if (installDirectory is not null) Add(Compat.FileName(installDirectory));
         if (CommandLine.ParseIcon(app.DisplayIcon) is { } icon
             && icon.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-            && !Path.GetFileName(icon.Path).StartsWith("unins", StringComparison.OrdinalIgnoreCase))
-            Add(Path.GetFileNameWithoutExtension(icon.Path));
+            && !Compat.FileName(icon.Path).StartsWith("unins", StringComparison.OrdinalIgnoreCase))
+            Add(Compat.FileStem(icon.Path));
         set.ExceptWith(StrongNames(app));
         return set;
     }

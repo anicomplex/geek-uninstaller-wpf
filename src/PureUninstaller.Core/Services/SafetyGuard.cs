@@ -80,7 +80,7 @@ public sealed class SafetyGuard
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    public static SafetyGuard Current { get; } = new(SystemLayout.Current, Path.GetDirectoryName(Environment.ProcessPath));
+    public static SafetyGuard Current { get; } = new(SystemLayout.Current, Path.GetDirectoryName(Compat.ProcessPath));
 
     public bool CanDeleteFolder(string? path) => CanDeletePath(path, isFile: false);
 
