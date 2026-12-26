@@ -25,12 +25,13 @@ public partial class StartupPage : UserControl
 
     private async void OnSwitch(object sender, RoutedEventArgs e)
     {
-        if (ItemOf(sender) is not { } item) return;
-        var enabled = !item.IsEnabled;
+        // 读屏软件切换开关时不会触发 Click，所以监听状态变化；与实际状态一致的是绑定刷新，不用处理。
+        var enabled = ((CheckBox)sender).IsChecked == true;
+        if (ItemOf(sender) is not { } item || item.IsBusy || item.IsEnabled == enabled) return;
         var confirmed = enabled || item.Item.Kind != StartupKind.Service || MessageWindow.Confirm(Owner, $"停用服务“{item.Name}”？",
             "有些服务是显卡、声卡、打印机驱动或安全软件需要的，停用后相关功能可能不可用。\n\n停用后可以在这里重新打开。", "停用", danger: true);
         if (confirmed) await ViewModel.SwitchAsync(item, enabled);
-        // 点击时开关已经自己翻转，以实际结果为准。
+        // 开关已经自己翻转，以实际结果为准。
         ((CheckBox)sender).GetBindingExpression(CheckBox.IsCheckedProperty)?.UpdateTarget();
     }
 

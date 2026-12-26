@@ -15,7 +15,7 @@
             </DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></ListView.GroupStyle>
             <ListView.ItemTemplate><DataTemplate>
                 <DockPanel Background="Transparent">
-                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="14,0,0,0" IsChecked="{Binding IsEnabled, Mode=OneWay}" IsEnabled="{Binding CanSwitch}" Click="OnSwitch" AutomationProperties.Name="{Binding Name}"/>
+                    <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" Margin="14,0,0,0" IsChecked="{Binding IsEnabled, Mode=OneWay}" IsEnabled="{Binding CanSwitch}" Checked="OnSwitch" Unchecked="OnSwitch" AutomationProperties.Name="{Binding Name}"/>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Style="{StaticResource Link}" Content="移除" Click="OnRemove" ToolTip="文件已经不在了，可以移除这条登记" Visibility="{Binding IsBroken, Converter={StaticResource BoolVis}}"/>
                         <Button Style="{StaticResource Link}" Content="卸载" Click="OnUninstall" ToolTip="{Binding UninstallTip}" Visibility="{Binding CanUninstall, Converter={StaticResource BoolVis}}"/>

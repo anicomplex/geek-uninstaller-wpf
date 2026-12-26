@@ -13,6 +13,9 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ThemeManager.ApplyFrame(this);
+        // 小屏幕或缩放比例较高时，避免窗口超出屏幕。
+        Width = Math.Max(MinWidth, Math.Min(Width, SystemParameters.WorkArea.Width));
+        Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height));
         DesktopPage.DataContext = new AppListViewModel(AppKind.Desktop, RegistryAppProvider.GetApps);
         StorePage.DataContext = new AppListViewModel(AppKind.Store, StoreAppProvider.GetApps);
         NavDesktop.IsChecked = true;

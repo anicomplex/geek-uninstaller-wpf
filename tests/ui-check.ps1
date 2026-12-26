@@ -32,7 +32,7 @@ function Texts {
     $request.Push()
     try {
         $type = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
-        $texts = $script:window.FindAll('Descendants', $type) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }
+        $texts = $script:window.FindAll('Descendants', $type) | Where-Object { !$_.Current.IsOffscreen } | ForEach-Object { $_.Current.Name } | Where-Object { $_ }
         Write-Host "    $(($texts | Select-Object -Skip 9 -First 40) -join ' | ')"
     }
     finally { $request.Pop() }
@@ -89,6 +89,7 @@ try {
     if (!$switch) { throw '启动项页没有列出测试程序' }
     $switch.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
     Start-Sleep 3
+    Texts
     Shot 'StartupDisabled'
     $flag = (Get-ItemProperty "$cv\Explorer\StartupApproved\Run" -ErrorAction SilentlyContinue).$name
     if (!$flag -or $flag[0] -ne 3) { throw '停用启动项没有生效' }
