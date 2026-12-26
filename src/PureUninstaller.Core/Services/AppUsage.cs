@@ -63,9 +63,11 @@ public sealed class UsageReader(SystemLayout layout, SafetyGuard guard)
             using var key = root!.OpenSubKey(group + @"\Count");
             foreach (var value in key?.GetValueNames() ?? [])
             {
-                // Windows 7 起每条 72 字节：4 处是次数，60 处是最近一次的时间。
+                // Windows 7 起每条 72 字节：4 处是次数，12 处是在前台的毫秒数，60 处是最近一次的时间。
                 if (key!.GetValue(value) is not byte[] { Length: >= 68 } data || Resolve(Rot13(value)) is not { } name) continue;
                 var (count, last) = (BitConverter.ToInt32(data, 4), Time(data, 60));
+                // 新建账户时，Windows 会给几个自带应用预置假的记录，好让它们排在开始菜单前面：每次都是整整 30 秒。
+                if (count > 0 && BitConverter.ToUInt32(data, 12) == count * 30_000L) continue;
                 if (count is < 0 or > 10_000_000) count = 0;
                 if (count > 0 || last is not null) list.Add(new(name, count, last));
             }

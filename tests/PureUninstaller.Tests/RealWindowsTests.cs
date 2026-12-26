@@ -152,14 +152,8 @@ public class RealWindowsTests
         var links = ShellLink.RunSta(() => LeftoverScanner.EnumerateShortcuts(layout).Select(ShellLink.Read).OfType<ShortcutInfo>().ToList());
         // 写进日志，CI 结束时会打印出来。
         var output = new { WriteLine = (Action<string>)Log.Info };
-        using (var root = reader.UserAssist.Open())
-            foreach (var group in root!.GetSubKeyNames())
-            {
-                using var key = root.OpenSubKey(group + @"\Count");
-                foreach (var name in key!.GetValueNames()) if (key.GetValue(name) is byte[] { Length: 72 } raw) output.WriteLine($"  原始 {UsageReader.Rot13(name)}：{BitConverter.ToString(raw)}");
-            }
         output.WriteLine($"打开记录 {launches.Count}，运行记录 {runs.Count}，带标识的快捷方式 {links.Count(l => l.AppId.Length > 0)}/{links.Count}");
-        foreach (var l in launches.Take(60)) output.WriteLine($"  {l}");
+        foreach (var l in launches.Take(15)) output.WriteLine($"  {l}");
         foreach (var r in runs.Take(15)) output.WriteLine($"  {r}");
         foreach (var l in links.Where(l => l.AppId.Length > 0).Take(8)) output.WriteLine($"  {l.AppId} → {l.Target}");
         foreach (var app in apps.Where(a => usage[a.Id].Last is not null)) output.WriteLine($"  {app.Name}：{usage[app.Id].Text(DateTime.Now)}");

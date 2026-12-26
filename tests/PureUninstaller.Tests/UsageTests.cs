@@ -12,6 +12,14 @@ public class UsageTests
         return data;
     }
 
+    /// <summary>新账户里预置的假记录：14 次，前台正好 7 分钟。</summary>
+    private static byte[] Preset(DateTime last)
+    {
+        var data = Assist(14, last);
+        BitConverter.GetBytes(420_000).CopyTo(data, 12);
+        return data;
+    }
+
     private static byte[] Ran(DateTime last) => [.. BitConverter.GetBytes(last.ToFileTimeUtc()), .. new byte[16]];
 
     private static UsageReader Reader(Sandbox box, (string, object)[] programs, (string, object)[] shortcuts, (string, object)[] runs, params string[] autoStart)
@@ -44,12 +52,14 @@ public class UsageTests
             App("Editor"), App("Editor Plugin", Path.Combine(Dir("Editor"), "plugin")), App("Launcher Only"), App("Tray"), App("Tray Used"), App("Never"), App("Only Removed"),
             App("Wrong Place", box.Layout.ProgramFiles), new() { Id = "Msi Tool", Name = "Msi Tool" },
             new() { Id = "S", Name = "Calc", Kind = AppKind.Store, PackageFamilyName = "Calc_abc" }, new() { Id = "S2", Name = "Calc2", Kind = AppKind.Store, PackageFamilyName = "Calc_abcd" },
+            new() { Id = "S3", Name = "Hub", Kind = AppKind.Store, PackageFamilyName = "Hub_abc" },
         };
         var usage = Reader(box,
             [
                 (exe, Assist(5, now.AddDays(-3))), (Path.Combine(Dir("Editor"), "viewer.exe"), Assist(2, now.AddDays(-9))), (Path.Combine(Dir("Editor"), "plugin", "p.exe"), Assist(1, now.AddDays(-40))),
                 (Path.Combine(Dir("Tray Used"), "t.exe"), Assist(4, now.AddDays(-60))), (Path.Combine(Dir("Only Removed"), "unins000.exe"), Assist(1, now)),
                 (Path.Combine(Dir("Never"), "zero.exe"), Assist(0, null)), ("UEME_CTLSESSION", new byte[1612]), ("short", new byte[16]), ("Calc_abc!App", Assist(12, now.AddDays(-1))),
+                ("Hub_abc!App", Preset(now)),
             ],
             [(link, Assist(6, now.AddDays(-2))), (Path.Combine(box.Layout.CommonStartMenu, "Programs", "Msi Tool.lnk"), Assist(3, now.AddDays(-400)))],
             [
@@ -71,6 +81,7 @@ public class UsageTests
         Assert.Equal("1 年前 · 3 次", Text("Msi Tool"));
         Assert.Equal("昨天 · 12 次", Text("S"));
         Assert.Equal("今天运行过", Text("S2"));
+        Assert.Equal("无记录", Text("S3"));
 
         foreach (var app in apps) app.Usage = usage[app.Id];
         var csv = AppListExporter.ToCsv(apps);
