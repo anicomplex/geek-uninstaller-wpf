@@ -52,7 +52,7 @@
 
 测试：`dotnet run --project tests/PureUninstaller.Tests`。测试使用临时目录和随机命名的注册表键、服务和计划任务，结束后删除，不会改动已安装的程序。服务、计划任务和回收站相关的测试需要管理员权限，在 Wine 下跳过。
 
-推送到 `main` 后，GitHub Actions 在 Windows 上编译、运行测试，并逐页打开界面截图检查（`tests/ui-check.ps1`）。
+推送到 `main` 后，GitHub Actions 在 Windows 上编译、运行测试，并逐页打开界面截图检查（`tests/ui-check.ps1`）。全部通过后，如果 `Directory.Build.props` 里的版本号还没发布过，就用 `CHANGELOG.md` 里对应的一节自动发布新版本。
 
 ## 保持单文件
 
