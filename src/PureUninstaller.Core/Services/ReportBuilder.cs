@@ -41,7 +41,7 @@ public sealed class ReportBuilder(SystemLayout layout, SafetyGuard guard, Redact
         Line("# 净卸诊断报告").Line();
         Line($"- 生成时间：{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)}");
         Line($"- 净卸版本：{options.AppVersion}");
-        Line("- 用户名、电脑名、账户 SID 和邮箱已自动替换；其余内容来自本机，发送前请自行过目。").Line();
+        Line("- 用户名、电脑名、账户 SID、邮箱、QQ 号和微信号已自动替换；其余内容来自本机，发送前请自行过目。").Line();
 
         Line("## 问题描述").Line();
         Line(options.Description.IsBlank() ? "（未填写）" : Clean(options.Description.Trim())).Line();

@@ -16,7 +16,8 @@ public static class StoreAppProvider
             try
             {
                 if (package.IsFramework || package.IsResourcePackage || package.IsBundle
-                    || package.SignatureKind == PackageSignatureKind.System) continue;
+                    || package.SignatureKind == PackageSignatureKind.System
+                    || IsComponent(package.Id.Name)) continue;
 
                 var id = package.Id;
                 var v = id.Version;
@@ -54,6 +55,11 @@ public static class StoreAppProvider
         }
         catch (Exception e) when (e is not OperationCanceledException) { return (false, e.Message); }
     }
+
+    /// <summary>别的程序共用的运行库和 winget 的数据，没有标记为框架，但也不是能单独卸载的应用。</summary>
+    internal static bool IsComponent(string packageName) =>
+        new[] { "Microsoft.WinAppRuntime.", "Microsoft.WindowsAppRuntime.", "MicrosoftCorporationII.WinAppRuntime.", "Microsoft.Winget." }
+            .Any(p => packageName.StartsWith(p, StringComparison.OrdinalIgnoreCase));
 
     private static T? Try<T>(Func<T> get)
     {

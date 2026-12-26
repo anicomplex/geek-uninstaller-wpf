@@ -4,7 +4,7 @@
         <StackPanel>
             <TextBlock Text="诊断报告" Style="{StaticResource Title}"/>
             <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="20" Style="{StaticResource Muted}"
-                       Text="收集系统环境、自检结果、软件清单、错误和日志，生成一份 Markdown，方便发给别人分析。用户名、电脑名、账户 SID 和邮箱会自动替换。报告只保存在本机，不会上传。"/>
+                       Text="收集系统环境、自检结果、软件清单、错误和日志，生成一份 Markdown，方便发给别人分析。用户名、电脑名、账户 SID、邮箱、QQ 号和微信号会自动替换。报告只保存在本机，不会上传。"/>
         </StackPanel>
         <StackPanel Grid.Row="1" Margin="0,18,0,14">
             <TextBlock Text="遇到了什么问题（可不填）" FontWeight="SemiBold" Margin="0,0,0,8"/>

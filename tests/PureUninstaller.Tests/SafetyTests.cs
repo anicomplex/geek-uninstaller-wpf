@@ -59,4 +59,32 @@ public class SafetyTests
         Assert.False(G.CanDeleteValue(new(RegistryHive.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"), ""));
         Assert.False(G.CanDeleteValue(new(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"), "Shell"));
     }
+
+    [Fact]
+    public void Program_files_on_another_drive_hold_ordinary_programs()
+    {
+        using var box = new Sandbox();
+        var extra = Directory.CreateDirectory(Path.Combine(box.Root, "D", "Program Files")).FullName;
+        var layout = new SystemLayout
+        {
+            Windows = box.Layout.Windows, ProgramFiles = box.Layout.ProgramFiles, ProgramFilesX86 = box.Layout.ProgramFilesX86, ProgramData = box.Layout.ProgramData,
+            UserProfile = box.Layout.UserProfile, Roaming = box.Layout.Roaming, Local = box.Layout.Local, UserStartMenu = box.Layout.UserStartMenu,
+            CommonStartMenu = box.Layout.CommonStartMenu, UserDesktop = box.Layout.UserDesktop, CommonDesktop = box.Layout.CommonDesktop, ExtraProgramFiles = [extra, @"Q:\Program Files"],
+        };
+        var guard = new SafetyGuard(layout, @"C:\NotHere\PureUninstaller");
+        Assert.True(guard.CanDeleteFolder(@"Q:\Program Files\Foo"));
+        Assert.True(guard.CanDeleteFolder(@"Q:\Program Files\Common Files\Foo"));
+        foreach (var path in new[] { @"Q:\", @"Q:\Program Files", @"Q:\Program Files\Common Files", @"Q:\Program Files\WindowsApps\Foo", @"Q:\Program Files (x86)\Foo", @"Q:\Users\a", @"Q:\ProgramData\Foo", @"Q:\Windows\Foo" })
+            Assert.False(guard.CanDeleteFolder(path), path);
+
+        // 没有登记安装目录的同名文件夹也要能找到
+        box.MakeFile(Path.Combine(extra, box.Id + " Viewer", "a.exe"));
+        var items = new LeftoverScanner(layout, guard).Scan(box.MakeApp(box.Id + " Viewer"), []);
+        Assert.Contains(items, i => i.Path == Path.Combine(extra, box.Id + " Viewer") && i.Confidence == Confidence.High);
+    }
+
+    [Theory]
+    [InlineData("Microsoft.WinAppRuntime.DDLM.4000.1049.117.0-x6", true)] [InlineData("MicrosoftCorporationII.WinAppRuntime.Singleton", true)]
+    [InlineData("Microsoft.Winget.Source", true)] [InlineData("Microsoft.WindowsNotepad", false)] [InlineData("Microsoft.WindowsTerminal", false)]
+    public void Shared_runtimes_are_not_listed_as_apps(string name, bool component) => Assert.Equal(component, StoreAppProvider.IsComponent(name));
 }

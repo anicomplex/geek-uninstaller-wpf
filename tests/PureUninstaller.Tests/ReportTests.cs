@@ -11,6 +11,10 @@ public class ReportTests
         Assert.Equal(@"C:\Users\Public\a", r.Clean(@"C:\Users\Public\a"));
         Assert.Equal("由 <用户名> 在 <电脑名> 上", r.Clean("由 张小明 在 desktop-ab12cd 上"));
         Assert.Equal(@"HKU\<SID>\Software <邮箱>", r.Clean(@"HKU\S-1-5-21-111-222-333-1001\Software a.b@example.com"));
+        Assert.Equal(@"D:\Tencent\<QQ号>\FileRecv\a.exe", r.Clean(@"D:\Tencent\123456789\FileRecv\a.exe"));
+        Assert.Equal(@"E:\Tencent Files\<QQ号>\Image", r.Clean(@"E:\Tencent Files\123456789\Image"));
+        Assert.Equal(@"E:\xwechat_files\<微信号>\msg", r.Clean(@"E:\xwechat_files\wxid_abc123_9f0e\msg"));
+        Assert.Equal(@"C:\Program Files\Tencent\Weixin 4.2.0.13 26300.10251", r.Clean(@"C:\Program Files\Tencent\Weixin 4.2.0.13 26300.10251"));
         // 常见账户名不做全文替换，否则 Administrator 之类的字样会全部丢失。
         Assert.Equal("Administrator 权限", new Redactor(@"C:\Users\Administrator", "Administrator", "PC").Clean("Administrator 权限"));
     }

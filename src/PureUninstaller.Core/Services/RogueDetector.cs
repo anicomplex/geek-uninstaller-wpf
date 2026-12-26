@@ -160,7 +160,7 @@ public sealed class RogueDetector(SystemLayout layout, SafetyGuard guard, RogueR
         {
             if (folder.StartsWith("{PF}", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (var pf in new[] { layout.ProgramFiles, layout.ProgramFilesX86 }.Distinct(StringComparer.OrdinalIgnoreCase))
+                foreach (var pf in layout.ProgramRoots)
                     if (PathUtil.Normalize(pf + folder[4..]) is { } p) yield return p;
             }
             else

@@ -64,11 +64,10 @@ public sealed class InstallSnapshot
     }
 
     /// <summary>安装程序放置程序文件的位置。</summary>
-    internal static IEnumerable<string> InstallRoots(SystemLayout layout) => new[]
+    internal static IEnumerable<string> InstallRoots(SystemLayout layout) => new List<string>
     {
-        layout.ProgramFiles, layout.ProgramFilesX86, layout.LocalPrograms,
-        Path.Combine(layout.ProgramFiles, "Common Files"), Path.Combine(layout.ProgramFilesX86, "Common Files"),
-    }.Distinct(StringComparer.OrdinalIgnoreCase);
+        layout.LocalPrograms,
+    }.Concat(layout.ProgramRoots).Concat(layout.ProgramRoots.Select(p => Path.Combine(p, "Common Files"))).Distinct(StringComparer.OrdinalIgnoreCase);
 
     internal static IEnumerable<string> DataRoots(SystemLayout layout) => [layout.ProgramData, layout.Roaming, layout.Local, layout.LocalLow];
 

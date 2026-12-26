@@ -66,15 +66,14 @@ public sealed class SafetyGuard
         _ownDirectory = PathUtil.Normalize(ownDirectory ?? AppContext.BaseDirectory);
         _protectedFolders = new[]
             {
-                layout.Windows, layout.ProgramFiles, layout.ProgramFilesX86,
-                Path.Combine(layout.ProgramFiles, "Common Files"), Path.Combine(layout.ProgramFilesX86, "Common Files"),
-                layout.ProgramData, layout.UserProfile, Path.Combine(layout.UserProfile, "AppData"),
+                layout.Windows, layout.ProgramData, layout.UserProfile, Path.Combine(layout.UserProfile, "AppData"),
                 layout.Roaming, layout.Local, layout.LocalLow, layout.LocalPrograms, layout.TasksFolder,
                 layout.UserStartMenu, layout.CommonStartMenu,
                 Path.Combine(layout.UserStartMenu, "Programs"), Path.Combine(layout.CommonStartMenu, "Programs"),
                 Path.Combine(layout.UserStartMenu, "Programs", "Startup"), Path.Combine(layout.CommonStartMenu, "Programs", "Startup"),
                 layout.UserDesktop, layout.CommonDesktop,
             }
+            .Concat(layout.ProgramRoots).Concat(layout.ProgramRoots.Select(p => Path.Combine(p, "Common Files")))
             .Concat(layout.OtherProtected)
             .Select(PathUtil.Normalize).OfType<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -109,7 +108,7 @@ public sealed class SafetyGuard
         if (_layout.StartMenus.Concat(_layout.Desktops).Any(r => PathUtil.IsInside(full, r))) return true;
         if (isFile && PathUtil.IsInside(full, Path.Combine(_layout.Roaming, @"Microsoft\Internet Explorer\Quick Launch"))) return true;
 
-        foreach (var pf in new[] { _layout.ProgramFiles, _layout.ProgramFilesX86 })
+        foreach (var pf in _layout.ProgramRoots)
         {
             var common = Path.Combine(pf, "Common Files");
             if (PathUtil.IsInside(full, common))
@@ -132,7 +131,7 @@ public sealed class SafetyGuard
     }
 
     private bool IsUnderKnownRoot(string full) =>
-        PathUtil.IsInside(full, _layout.ProgramFiles) || PathUtil.IsInside(full, _layout.ProgramFilesX86)
+        _layout.ProgramRoots.Any(p => PathUtil.IsInside(full, p))
         || PathUtil.IsInside(full, _layout.ProgramData) || PathUtil.IsInside(full, _layout.UserProfile)
         || _layout.Desktops.Any(d => PathUtil.IsInside(full, d));
 
