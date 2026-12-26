@@ -63,6 +63,8 @@ public sealed class InstalledApp
     public RegistryKeyRef? RegistryKey { get; init; }
     public bool IsMsi { get; init; }
     public bool Is32Bit { get; init; }
+    /// <summary>安装目录由用户亲自指定，不必再用名称核对。</summary>
+    public bool LocationConfirmed { get; set; }
     /// <summary>商店应用的完整包名。</summary>
     public string? PackageFullName { get; init; }
     public string? PackageFamilyName { get; init; }

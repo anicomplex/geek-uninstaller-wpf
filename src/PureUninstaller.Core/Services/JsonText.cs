@@ -10,7 +10,7 @@ internal static class JsonText
     public static JsonObject Parse(string text)
     {
         object? value;
-        try { value = new JavaScriptSerializer().DeserializeObject(text); }
+        try { value = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(text); }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { throw new FormatException("JSON 格式错误：" + e.Message, e); }
         return value is IDictionary<string, object> map ? new JsonObject(map) : throw new FormatException("JSON 最外层必须是一个对象");
     }

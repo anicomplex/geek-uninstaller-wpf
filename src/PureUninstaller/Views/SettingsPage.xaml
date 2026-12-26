@@ -2,16 +2,62 @@
     <UserControl.Resources>
         <Style x:Key="H" TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,26,0,12"/></Style>
         <Style x:Key="Sub" TargetType="TextBlock" BasedOn="{StaticResource Muted}"><Setter Property="Margin" Value="25,3,0,14"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
+        <ItemsPanelTemplate x:Key="SwatchRow"><WrapPanel/></ItemsPanelTemplate>
+        <!-- 主题预览：侧栏、面板、强调色按钮的缩略图 -->
+        <DataTemplate x:Key="Swatch">
+            <RadioButton GroupName="{Binding Group}" IsChecked="{Binding IsSelected, Mode=OneWay}" Click="OnPalette" Margin="0,0,12,10" AutomationProperties.Name="{Binding Name}">
+                <RadioButton.Template><ControlTemplate TargetType="RadioButton">
+                    <StackPanel Width="108" Background="Transparent">
+                        <Border x:Name="Ring" CornerRadius="7" BorderThickness="2" BorderBrush="{DynamicResource Line}" Padding="2">
+                            <Border CornerRadius="4" Height="58" Background="{Binding Bg}">
+                                <Grid Margin="7">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="22"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <StackPanel Margin="0,0,5,0">
+                                        <Border Height="8" CornerRadius="2" Background="{Binding Selected}"/>
+                                        <Border Height="3" CornerRadius="1" Margin="2,6,4,0" Background="{Binding Muted}"/>
+                                        <Border Height="3" CornerRadius="1" Margin="2,5,4,0" Background="{Binding Muted}"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" CornerRadius="3" Background="{Binding Surface}" BorderBrush="{Binding Line}" BorderThickness="1">
+                                        <DockPanel Margin="6,6,6,5">
+                                            <Border DockPanel.Dock="Bottom" HorizontalAlignment="Right" Width="24" Height="9" CornerRadius="2" Background="{Binding Accent}"/>
+                                            <StackPanel>
+                                                <Border Height="3" CornerRadius="1" Margin="0,0,10,0" Background="{Binding Text}"/>
+                                                <Border Height="3" CornerRadius="1" Margin="0,5,22,0" Background="{Binding Muted}"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </Border>
+                        <TextBlock x:Name="Label" Text="{Binding Name}" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource LineStrong}"/></Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Ring" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                            <Setter TargetName="Label" Property="FontWeight" Value="SemiBold"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate></RadioButton.Template>
+            </RadioButton>
+        </DataTemplate>
     </UserControl.Resources>
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel MaxWidth="600" HorizontalAlignment="Left">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+        <StackPanel MaxWidth="640" HorizontalAlignment="Left">
             <TextBlock Text="设置" Style="{StaticResource Title}"/>
             <TextBlock Text="外观" Style="{StaticResource H}"/>
             <StackPanel Orientation="Horizontal">
                 <RadioButton x:Name="ThemeSystem" Content="跟随系统" Margin="0,0,24,0" Tag="System" Click="OnTheme"/>
-                <RadioButton x:Name="ThemeLight" Content="浅色" Margin="0,0,24,0" Tag="Light" Click="OnTheme"/>
-                <RadioButton x:Name="ThemeDark" Content="深色" Tag="Dark" Click="OnTheme"/>
+                <RadioButton x:Name="ThemeLight" Content="亮色" Margin="0,0,24,0" Tag="Light" Click="OnTheme"/>
+                <RadioButton x:Name="ThemeDark" Content="暗色" Tag="Dark" Click="OnTheme"/>
             </StackPanel>
+            <TextBlock Text="亮色主题" Style="{StaticResource Muted}" Margin="0,16,0,8"/>
+            <ItemsControl x:Name="LightThemes" ItemTemplate="{StaticResource Swatch}" ItemsPanel="{StaticResource SwatchRow}" Focusable="False"/>
+            <TextBlock Text="暗色主题" Style="{StaticResource Muted}" Margin="0,10,0,8"/>
+            <ItemsControl x:Name="DarkThemes" ItemTemplate="{StaticResource Swatch}" ItemsPanel="{StaticResource SwatchRow}" Focusable="False"/>
+            <TextBlock x:Name="ThemeHint" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            <CheckBox x:Name="Mica" Content="云母背景（Mica）" Margin="0,14,0,0" Click="OnMica"/>
+            <TextBlock x:Name="MicaNote" Style="{StaticResource Sub}"/>
             <TextBlock Text="安全" Style="{StaticResource H}"/>
             <CheckBox x:Name="Recycle" Content="删除的文件移入回收站" Click="OnChanged"/>
             <TextBlock Style="{StaticResource Sub}" Text="关闭后直接永久删除，立即释放空间。被占用、需要重启才能删除的文件始终是永久删除。"/>

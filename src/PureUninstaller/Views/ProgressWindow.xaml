@@ -36,7 +36,7 @@
                 <TextBlock Text="{Binding LeftoverCount, StringFormat=查看残留 ({0})}"/>
             </Button>
             <Button DockPanel.Dock="Right" Margin="0,0,8,0" Click="OnForce" Visibility="{Binding UnfinishedCount, Converter={StaticResource NotEmptyVis}}">
-                <TextBlock Text="{Binding UnfinishedCount, StringFormat=强制删除未完成的 ({0})}"/>
+                <TextBlock Text="{Binding UnfinishedCount, StringFormat=强制卸载未完成的 ({0})}"/>
             </Button>
             <Button x:Name="StopButton" DockPanel.Dock="Right" Margin="0,0,8,0" Content="停止后续任务" Click="OnStop"/>
             <Button DockPanel.Dock="Right" Margin="0,0,8,0" Content="跳过等待" Click="OnSkip" Visibility="{Binding CanSkip, Converter={StaticResource BoolVis}}"

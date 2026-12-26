@@ -8,7 +8,7 @@ public partial class MessageWindow : Window
     private MessageWindow(Window? owner, string heading, string body)
     {
         InitializeComponent();
-        ThemeManager.ApplyTitleBar(this);
+        ThemeManager.ApplyFrame(this);
         Owner = owner;
         WindowStartupLocation = owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner;
         Heading.Text = heading;
@@ -21,9 +21,9 @@ public partial class MessageWindow : Window
         window.ShowDialog();
     }
 
-    public static bool Confirm(Window? owner, string heading, string body, string action, bool danger = false)
+    public static bool Confirm(Window? owner, string heading, string body, string action, bool danger = false, string cancel = "取消")
     {
-        var window = new MessageWindow(owner, heading, body) { OkButton = { Content = action, IsDefault = !danger } };
+        var window = new MessageWindow(owner, heading, body) { OkButton = { Content = action, IsDefault = !danger }, CancelButton = { Content = cancel } };
         if (danger) window.CancelButton.IsDefault = true;
         return window.ShowDialog() == true;
     }

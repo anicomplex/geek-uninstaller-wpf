@@ -17,6 +17,7 @@
             <ListView.ItemTemplate><DataTemplate>
                 <DockPanel Background="Transparent" ToolTipService.IsEnabled="True">
                     <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2,12,0" VerticalAlignment="Top" AutomationProperties.Name="{Binding Title}"/>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Link}" VerticalAlignment="Center" Content="查看出处" Click="OnSource" ToolTip="{Binding Source}" Visibility="{Binding Source, Converter={StaticResource NotEmptyVis}}"/>
                     <Button DockPanel.Dock="Right" Style="{StaticResource Link}" VerticalAlignment="Center" Content="信任" Click="OnTrust" ToolTip="以后不再提示这一项"/>
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
@@ -26,20 +27,9 @@
                             </Border>
                         </StackPanel>
                         <TextBlock Text="{Binding Reason}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Basis}" Margin="0,4,0,0" FontSize="12" TextWrapping="Wrap" Style="{StaticResource Muted}" Visibility="{Binding Basis, Converter={StaticResource NotEmptyVis}}"/>
                         <TextBlock Text="{Binding Evidence}" Margin="0,4,0,0" FontSize="12" Style="{StaticResource Muted}"/>
-                        <Expander Margin="0,4,0,0" Visibility="{Binding Details, Converter={StaticResource NotEmptyVis}}" Foreground="{DynamicResource TextMuted}">
-                            <Expander.Template><ControlTemplate TargetType="Expander">
-                                <StackPanel>
-                                    <ToggleButton IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}" Cursor="Hand">
-                                        <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
-                                            <TextBlock x:Name="T" Text="查看明细" FontSize="12" Foreground="{DynamicResource Accent}"/>
-                                            <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="T" Property="Text" Value="收起明细"/></Trigger></ControlTemplate.Triggers>
-                                        </ControlTemplate></ToggleButton.Template>
-                                    </ToggleButton>
-                                    <ContentPresenter x:Name="C" Margin="0,4,0,0" Visibility="Collapsed"/>
-                                </StackPanel>
-                                <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="C" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
-                            </ControlTemplate></Expander.Template>
+                        <Expander Style="{StaticResource DetailsExpander}">
                             <TextBlock Text="{Binding Details}" FontSize="12" LineHeight="18" TextWrapping="Wrap"/>
                         </Expander>
                     </StackPanel>

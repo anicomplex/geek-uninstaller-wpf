@@ -5,6 +5,9 @@ public enum ThemeChoice { System, Light, Dark }
 public sealed class AppSettings
 {
     public ThemeChoice Theme { get; set; } = ThemeChoice.System;
+    public string LightTheme { get; set; } = ThemeCatalog.DefaultLight;
+    public string DarkTheme { get; set; } = ThemeCatalog.DefaultDark;
+    public bool UseMica { get; set; } = true;
     public bool UseRecycleBin { get; set; } = true;
     public bool CreateRestorePoint { get; set; } = true;
     public bool SilentBatch { get; set; } = true;
@@ -21,6 +24,9 @@ public sealed class AppSettings
             return new AppSettings
             {
                 Theme = json.Enum(nameof(Theme), ThemeChoice.System),
+                LightTheme = json.String(nameof(LightTheme), ThemeCatalog.DefaultLight),
+                DarkTheme = json.String(nameof(DarkTheme), ThemeCatalog.DefaultDark),
+                UseMica = json.Bool(nameof(UseMica), true),
                 UseRecycleBin = json.Bool(nameof(UseRecycleBin), true),
                 CreateRestorePoint = json.Bool(nameof(CreateRestorePoint), true),
                 SilentBatch = json.Bool(nameof(SilentBatch), true),
@@ -43,6 +49,9 @@ public sealed class AppSettings
             File.WriteAllText(file, JsonText.Write(new (string, object?)[]
             {
                 (nameof(Theme), Theme.ToString()),
+                (nameof(LightTheme), LightTheme),
+                (nameof(DarkTheme), DarkTheme),
+                (nameof(UseMica), UseMica),
                 (nameof(UseRecycleBin), UseRecycleBin),
                 (nameof(CreateRestorePoint), CreateRestorePoint),
                 (nameof(SilentBatch), SilentBatch),

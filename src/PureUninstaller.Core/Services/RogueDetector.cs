@@ -21,6 +21,8 @@ public sealed class RogueRuleSet
                 Level = r.Enum("level", RogueLevel.Rogue),
                 Category = r.String("category", ""),
                 Reason = r.String("reason", ""),
+                Evidence = r.String("evidence", ""),
+                Source = r.String("source", ""),
                 Names = r.Strings("names"),
                 Except = r.Strings("except"),
                 Publishers = r.Strings("publishers"),
@@ -138,14 +140,18 @@ public sealed class RogueDetector(SystemLayout layout, SafetyGuard guard, RogueR
             for (var i = 0; i < matched.Count; i++)
                 findings.Add(new RogueFinding { Rule = rule, App = matched[i], Traces = i == matched.Count - 1 ? traces : [], RunningProcesses = i == matched.Count - 1 ? running : [] });
             if (matched.Count == 0 && traces.Count > 0)
-                findings.Add(new RogueFinding { Rule = rule, Traces = traces, RunningProcesses = running });
+                findings.Add(new RogueFinding
+                {
+                    Rule = rule, Traces = traces, RunningProcesses = running,
+                    IsWeak = folders.Count == 0 && !traces.Any(t => t.Kind == LeftoverKind.Service && rule.Services.Any(s => Wildcard(s, t.Path))),
+                });
         }
 
         progress?.Report("正在检查浏览器快捷方式…");
         var hijacked = BrowserShortcutScanner.Scan(layout);
         if (hijacked.Count > 0) findings.Add(new RogueFinding { Rule = ShortcutHijackRule, Traces = hijacked });
 
-        return findings.Where(f => !ignoredKeys.Contains(f.Key)).OrderBy(f => f.Rule.Level).ThenBy(f => f.Title, StringComparer.CurrentCulture).ToList();
+        return findings.Where(f => !ignoredKeys.Contains(f.Key)).OrderByDescending(f => f.CheckedByDefault).ThenBy(f => f.Title, StringComparer.CurrentCulture).ToList();
     }
 
     private IEnumerable<string> ExpandFolders(RogueRule rule)

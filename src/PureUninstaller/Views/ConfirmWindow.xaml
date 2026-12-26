@@ -17,7 +17,7 @@
         <StackPanel Margin="0,16,0,0">
             <CheckBox x:Name="Silent" Content="尽量静默卸载，不弹出卸载向导" Margin="0,0,0,10"/>
             <CheckBox x:Name="Clean" Content="自动清理残留，包括这些程序的设置和本地数据" Margin="0,0,0,10"/>
-            <CheckBox x:Name="Force" Content="卸载失败或中途取消时，直接强制删除" Margin="0,0,0,10"/>
+            <CheckBox x:Name="Force" Content="卸载失败或中途取消时，直接强制卸载" Margin="0,0,0,10"/>
             <CheckBox x:Name="Restore" Content="开始前创建系统还原点"/>
         </StackPanel>
         <TextBlock x:Name="Hint" Margin="0,14,0,0" TextWrapping="Wrap" LineHeight="20" Style="{StaticResource Muted}"/>

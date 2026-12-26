@@ -15,6 +15,10 @@ public sealed record RogueRule
     public RogueLevel Level { get; init; } = RogueLevel.Rogue;
     public string Category { get; init; } = "";
     public string Reason { get; init; } = "";
+    /// <summary>判断依据：谁在哪一年报告了什么。</summary>
+    public string Evidence { get; init; } = "";
+    /// <summary>依据的网址。</summary>
+    public string Source { get; init; } = "";
     /// <summary>程序显示名，支持 * 通配，不区分大小写，需匹配整个名称。</summary>
     public IReadOnlyList<string> Names { get; init; } = [];
     /// <summary>名称命中但属于正常软件时的例外。</summary>
@@ -35,6 +39,9 @@ public sealed record RogueFinding
     public InstalledApp? App { get; init; }
     public IReadOnlyList<LeftoverItem> Traces { get; init; } = [];
     public IReadOnlyList<string> RunningProcesses { get; init; } = [];
+    /// <summary>只有文件名对得上，没有程序条目、安装目录或服务名佐证。文件名可能重名，不能默认勾选。</summary>
+    public bool IsWeak { get; init; }
+    public bool CheckedByDefault => Rule.Level == RogueLevel.Rogue && !IsWeak;
     public string Title => App?.Name ?? (Traces.All(t => t.Kind == LeftoverKind.ShortcutArguments) ? Rule.Name : $"{Rule.Name}（残留组件）");
     public string Key => App is null ? $"{Rule.Id}#traces" : $"{Rule.Id}#{App.Id}";
 }

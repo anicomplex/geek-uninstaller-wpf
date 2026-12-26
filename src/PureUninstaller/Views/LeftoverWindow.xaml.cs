@@ -13,9 +13,9 @@ public partial class LeftoverWindow : Window
     public LeftoverWindow(IEnumerable<LeftoverItem> items)
     {
         InitializeComponent();
-        ThemeManager.ApplyTitleBar(this);
+        ThemeManager.ApplyFrame(this);
         DataContext = _vm = new LeftoverViewModel(items);
-        Note.Text = (App.Settings.UseRecycleBin ? "文件移入回收站，" : "文件会永久删除，") + "注册表删除前自动备份。标有“请核对”的项目只是名称相近，默认不勾选。";
+        Note.Text = (App.Settings.UseRecycleBin ? "文件移入回收站，" : "文件会永久删除，") + "注册表删除前自动备份。标有“请核对”的项目不能确定归属，默认不勾选。";
     }
 
     private void OnAll(object sender, RoutedEventArgs e) => _vm.ToggleAll(((CheckBox)sender).IsChecked == true);

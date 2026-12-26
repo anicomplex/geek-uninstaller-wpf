@@ -32,7 +32,10 @@ public sealed class ProgressViewModel : ObservableObject
         Title = title;
         _options = options;
         Jobs = new(jobs.Select(j => new JobViewModel(j)));
-        _engine = new UninstallEngine(SystemLayout.Current, SafetyGuard.Current, new UninstallRunner(), RegistryAppProvider.GetApps);
+        _engine = new UninstallEngine(SystemLayout.Current, SafetyGuard.Current, new UninstallRunner(), RegistryAppProvider.GetApps)
+        {
+            RecordedItems = (app, installed) => InstallRecordStore.Default.ItemsFor(app, installed, SystemLayout.Current, SafetyGuard.Current),
+        };
         var dispatcher = Application.Current.Dispatcher;
         _engine.JobChanged += job => dispatcher.BeginInvoke(() => OnJobChanged(job));
         _engine.LogLine += line => dispatcher.BeginInvoke(() => LogText += line + Environment.NewLine);

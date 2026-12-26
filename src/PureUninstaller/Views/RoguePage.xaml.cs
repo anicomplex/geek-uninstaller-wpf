@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using PureUninstaller.Core;
 using PureUninstaller.Core.Services;
+using PureUninstaller.Infrastructure;
 using PureUninstaller.ViewModels;
 
 namespace PureUninstaller.Views;
@@ -28,6 +29,11 @@ public partial class RoguePage : UserControl
     private void OnTrust(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is RogueItemViewModel item) ViewModel.Trust(item);
+    }
+
+    private void OnSource(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is RogueItemViewModel item) ShellActions.OpenUrl(item.Source);
     }
 
     private async void OnClean(object sender, RoutedEventArgs e)

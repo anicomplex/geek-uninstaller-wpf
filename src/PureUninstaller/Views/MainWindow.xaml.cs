@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using PureUninstaller.Core.Models;
 using PureUninstaller.Core.Services;
@@ -11,15 +12,40 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        ThemeManager.ApplyTitleBar(this);
+        ThemeManager.ApplyFrame(this);
         DesktopPage.DataContext = new AppListViewModel(AppKind.Desktop, RegistryAppProvider.GetApps);
         StorePage.DataContext = new AppListViewModel(AppKind.Store, StoreAppProvider.GetApps);
         NavDesktop.IsChecked = true;
+        FileDrop.Enable(this, OnFileDropped);
+    }
+
+    public void ShowReport() => NavReport.IsChecked = true;
+
+    /// <summary>在安装监控页拖入的是安装程序，其他页面拖入的都视为要强制卸载的程序。</summary>
+    private async void OnFileDropped(string path)
+    {
+        // 有对话框打开时窗口处于禁用状态，此时不响应。
+        if (OwnedWindows.Count > 0) return;
+        if (NavMonitor.IsChecked == true)
+        {
+            await MonitorPageView.StartAsync(path);
+            return;
+        }
+        NavForce.IsChecked = true;
+        ForcePageView.Inspect(path);
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!e.Cancel && MonitorPageView.ViewModel.IsRecording
+            && !MessageWindow.Confirm(this, "安装监控还没有结束", "现在退出就不会生成这次安装的记录。", "退出", cancel: "返回")) e.Cancel = true;
     }
 
     private void OnNavigate(object sender, RoutedEventArgs e)
     {
-        (UIElement Page, object Nav)[] pages = [(DesktopPage, NavDesktop), (StorePage, NavStore), (RoguePageView, NavRogue), (SettingsPageView, NavSettings)];
+        (UIElement Page, object Nav)[] pages = [(DesktopPage, NavDesktop), (StorePage, NavStore), (RoguePageView, NavRogue),
+            (ForcePageView, NavForce), (MonitorPageView, NavMonitor), (ReportPageView, NavReport), (SettingsPageView, NavSettings)];
         foreach (var (page, nav) in pages) page.Visibility = nav == sender ? Visibility.Visible : Visibility.Collapsed;
         if (sender == NavDesktop) DesktopPage.EnsureLoaded();
         else if (sender == NavStore) StorePage.EnsureLoaded();

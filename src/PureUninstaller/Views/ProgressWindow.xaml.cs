@@ -12,7 +12,7 @@ public partial class ProgressWindow : Window
     public ProgressWindow(ProgressViewModel vm)
     {
         InitializeComponent();
-        ThemeManager.ApplyTitleBar(this);
+        ThemeManager.ApplyFrame(this);
         DataContext = _vm = vm;
         CloseButton.IsEnabled = false;
         if (vm.Jobs.Count == 1) StopButton.Visibility = Visibility.Collapsed;

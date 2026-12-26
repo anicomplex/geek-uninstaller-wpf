@@ -14,5 +14,6 @@
     <Using Include="PureUninstaller.Core" />
     <Using Include="PureUninstaller.Core.Models" />
     <Using Include="PureUninstaller.Core.Services" />
+    <Using Include="PureUninstaller.Core.Native" />
   </ItemGroup>
 </Project>

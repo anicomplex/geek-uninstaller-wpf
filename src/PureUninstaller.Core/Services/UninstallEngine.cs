@@ -13,7 +13,7 @@ public sealed record UninstallOptions
     public bool AutoClean { get; init; }
     /// <summary>自带的卸载程序缺失、失败或没有卸干净时，直接清除程序文件与注册信息。</summary>
     public bool ForceOnFailure { get; init; }
-    /// <summary>不运行自带的卸载程序，直接强制删除。</summary>
+    /// <summary>不运行自带的卸载程序，直接强制卸载。</summary>
     public bool ForceOnly { get; init; }
     /// <summary>卸载前结束程序目录下的进程。</summary>
     public bool KillProcesses { get; init; }
@@ -44,6 +44,8 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
     public Func<string, CancellationToken, Task<(bool Ok, string Message)>> RemoveStoreApp { get; init; } = StoreAppProvider.RemoveAsync;
     public Func<string, string?> CreateRestorePoint { get; init; } = RestorePoint.Create;
     public string BackupRoot { get; init; } = AppPaths.BackupFolder;
+    /// <summary>安装监控留下的记录，用来补充残留扫描。</summary>
+    public Func<InstalledApp, IReadOnlyCollection<InstalledApp>, IEnumerable<LeftoverItem>> RecordedItems { get; init; } = (_, _) => [];
 
     /// <summary>本次运行产生的备份目录。</summary>
     public string? BackupFolder { get; private set; }
@@ -123,7 +125,7 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
 
         if (!options.AutoClean && !rogue)
         {
-            Set(job, JobStatus.Succeeded, Summary(forced ? "待确认要删除的内容" : "已卸载", job.Leftovers.Count, 0));
+            Set(job, JobStatus.Succeeded, forced && job.Leftovers.Count == 0 ? "没有找到相关的文件和注册信息" : Summary(forced ? "待确认要删除的内容" : "已卸载", job.Leftovers.Count, 0));
             return;
         }
 
@@ -139,7 +141,7 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
         var failed = job.Removed.Count(r => !r.Ok);
         var entryRemains = job.App?.RegistryKey?.Exists() == true;
         var reboot = job.Removed.Any(r => r.Status == RemovalStatus.PendingReboot) ? "，部分文件重启后删除" : "";
-        var verb = forced ? "已强制删除" : job.App is null ? "已清理" : "已卸载";
+        var verb = forced ? "已强制卸载" : job.App is null ? "已清理" : "已卸载";
         if (failed > 0 || entryRemains)
             Set(job, JobStatus.Failed, $"未完全清除：{(entryRemains ? "卸载条目仍在；" : "")}{failed} 项删除失败{reboot}");
         else
@@ -152,9 +154,9 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
     private async Task<(bool Uninstalled, string Note)> RunUninstallerAsync(UninstallJob job, InstalledApp app, UninstallOptions options)
     {
         var command = UninstallCommandBuilder.Build(app, options.Silent);
-        if (command is null) return (false, "该程序没有提供卸载命令，可使用强制删除");
+        if (command is null) return (false, "该程序没有提供卸载命令，可使用强制卸载");
         if (Compat.IsPathFullyQualified(command.Command.FileName) && !File.Exists(command.Command.FileName))
-            return (false, "卸载程序文件已丢失，可使用强制删除");
+            return (false, "卸载程序文件已丢失，可使用强制卸载");
 
         bool IsGone() => app.RegistryKey?.Exists() != true;
         Set(job, JobStatus.Running, command.IsSilent ? "正在静默卸载…" : "请在弹出的卸载窗口中完成操作…");
@@ -192,7 +194,11 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
     {
         var installed = getInstalledApps();
         var items = new List<LeftoverItem>();
-        if (job.App is { } app) items.AddRange(new LeftoverScanner(layout, guard).Scan(app, installed, ct));
+        if (job.App is { } app)
+        {
+            items.AddRange(new LeftoverScanner(layout, guard).Scan(app, installed, ct));
+            items.AddRange(RecordedItems(app, installed));
+        }
         if (job.Finding is { } finding)
         {
             // 官方卸载程序可能已经删掉了一部分；不能碰仍有其他程序安装在内的目录。

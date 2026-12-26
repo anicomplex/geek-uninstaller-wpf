@@ -12,7 +12,7 @@ public partial class ConfirmWindow : Window
     private ConfirmWindow(Window owner, string heading, IEnumerable<Row> rows, string action)
     {
         InitializeComponent();
-        ThemeManager.ApplyTitleBar(this);
+        ThemeManager.ApplyFrame(this);
         Owner = owner;
         Heading.Text = heading;
         Names.ItemsSource = rows.ToList();
@@ -32,7 +32,7 @@ public partial class ConfirmWindow : Window
         window.Clean.IsChecked = App.Settings.AutoCleanBatch;
         window.Force.Visibility = Visibility.Collapsed;
         var missing = rows.Count(r => r.Note == "卸载程序缺失");
-        window.Hint.Text = (missing > 0 ? $"{missing} 个程序的卸载程序已缺失，会跳过，结束后可以强制删除。" : "") + (manual > 0 ? $"其中 {manual} 个程序无法静默卸载，会依次弹出各自的卸载窗口。" : "") + DeleteNote;
+        window.Hint.Text = (missing > 0 ? $"{missing} 个程序的卸载程序已缺失，会跳过，结束后可以强制卸载。" : "") + (manual > 0 ? $"其中 {manual} 个程序无法静默卸载，会依次弹出各自的卸载窗口。" : "") + DeleteNote;
         if (apps.All(a => a.Kind == AppKind.Store))
             foreach (var box in new[] { window.Silent, window.Clean, window.Restore }) { box.Visibility = Visibility.Collapsed; box.IsChecked = false; }
         if (window.ShowDialog() != true) return null;

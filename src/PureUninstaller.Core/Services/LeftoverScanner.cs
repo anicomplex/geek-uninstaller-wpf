@@ -7,7 +7,7 @@ namespace PureUninstaller.Core.Services;
 /// <summary>卸载后查找程序遗留的文件夹、快捷方式、注册表项、服务和计划任务。</summary>
 public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
 {
-    /// <param name="app">已卸载（或准备强制删除）的程序，信息是卸载前采集的。</param>
+    /// <param name="app">已卸载（或准备强制卸载）的程序，信息是卸载前采集的。</param>
     /// <param name="stillInstalled">仍然安装在本机的其他程序，它们的目录和名称会被排除。</param>
     public List<LeftoverItem> Scan(InstalledApp app, IReadOnlyCollection<InstalledApp> stillInstalled, CancellationToken ct = default)
     {
@@ -29,14 +29,14 @@ public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
         weak.ExceptWith(otherNames);
         var publisher = NameMatcher.NormalizePublisher(app.Publisher);
 
-        bool SharedWithOthers(string dir) => otherDirs.Any(o => PathUtil.SameOrInside(o, dir) || PathUtil.IsInside(dir, o));
+        bool SharedWithOthers(string dir) => IsShared(dir, otherDirs);
 
         // 1. 安装目录
         var ownsInstallDir = false;
         if (installDir is not null && guard.CanDeleteFolder(installDir) && !SharedWithOthers(installDir))
         {
             var leaf = NameMatcher.Normalize(Compat.FileName(installDir));
-            var named = strong.Contains(leaf)
+            var named = app.LocationConfirmed || strong.Contains(leaf)
                 || !IsVendorFolder(leaf, publisher)
                    && (strong.Any(s => leaf.Length >= 4 && (s.StartsWith(leaf, StringComparison.Ordinal) || leaf.StartsWith(s, StringComparison.Ordinal)))
                        // 注册表明确记录、且直接位于 Program Files 等目录下的文件夹，名称不同也可以信任。
@@ -45,7 +45,7 @@ public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
             ownsInstallDir = named && !personal;
             if (Directory.Exists(installDir))
                 Add(Folder(installDir, ownsInstallDir ? Confidence.High : Confidence.Low,
-                    ownsInstallDir ? "安装目录" : "安装目录（名称与程序不一致，请确认里面没有其他文件）", app));
+                    ownsInstallDir ? "安装目录" : personal ? "安装目录（位于个人文件夹内，请确认里面没有自己的文件）" : "安装目录（名称与程序不一致，请确认里面没有其他文件）", app));
         }
 
         // 2. 常见目录下的同名文件夹
@@ -97,6 +97,10 @@ public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
             .OrderByDescending(i => i.Confidence).ThenBy(i => i.Kind).ThenBy(i => i.Path, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    /// <summary>目录里还装着其他程序，或它本身就在其他程序的目录里。</summary>
+    internal static bool IsShared(string dir, IEnumerable<string> otherDirs) =>
+        otherDirs.Any(o => PathUtil.SameOrInside(o, dir) || PathUtil.IsInside(dir, o));
+
     /// <summary>安装目录：优先用注册表记录的位置，没有时从卸载程序或图标路径推断。</summary>
     public string? GetInstallDirectory(InstalledApp app)
     {
@@ -124,7 +128,7 @@ public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
         "thunder", "autodesk", "corel", "logitech", "razer", "lenovo", "huawei", "xiaomi", "dell", "asus", "epic", "ubisoft",
     };
 
-    private static bool IsVendorFolder(string leaf, string publisher) => leaf == publisher || VendorFolders.Contains(leaf);
+    internal static bool IsVendorFolder(string leaf, string publisher) => leaf == publisher || VendorFolders.Contains(leaf);
 
     private bool IsApplicationRootChild(string dir) =>
         Path.GetDirectoryName(dir) is { } parent && layout.ApplicationRoots.Any(r => PathUtil.Same(r, parent));
@@ -216,19 +220,35 @@ public sealed class LeftoverScanner(SystemLayout layout, SafetyGuard guard)
 
     private IEnumerable<LeftoverItem> ScanFirewallRules(InstalledApp app, string installDir)
     {
-        var rules = new RegistryKeyRef(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules");
-        using var key = rules.Open();
+        foreach (var (name, target) in FirewallRules())
+        {
+            if (PathUtil.IsInside(target, installDir) && guard.CanDeleteValue(FirewallKey, name))
+                yield return FirewallItem(name, target, Confidence.High, app.Name);
+        }
+    }
+
+    internal static readonly RegistryKeyRef FirewallKey = new(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules");
+
+    internal static LeftoverItem FirewallItem(string name, string target, Confidence confidence, string appName) => new()
+    {
+        Kind = LeftoverKind.RegistryValue, Path = FirewallKey.ToString(), Key = FirewallKey, ValueName = name,
+        Confidence = confidence, Reason = $"防火墙规则，指向 {target}", AppName = appName,
+    };
+
+    /// <summary>所有绑定到具体程序的防火墙规则。</summary>
+    internal static IEnumerable<(string Name, string Target)> FirewallRules()
+    {
+        using var key = FirewallKey.Open();
         if (key is null) yield break;
         foreach (var name in key.GetValueNames())
         {
             if (key.GetValue(name) is not string rule) continue;
             var program = rule.Split('|').FirstOrDefault(p => p.StartsWith("App=", StringComparison.OrdinalIgnoreCase));
-            if (program is not null && PathUtil.Normalize(program[4..]) is { } target && PathUtil.IsInside(target, installDir) && guard.CanDeleteValue(rules, name))
-                yield return new LeftoverItem { Kind = LeftoverKind.RegistryValue, Path = rules.ToString(), Key = rules, ValueName = name, Confidence = Confidence.High, Reason = $"防火墙规则，指向 {target}", AppName = app.Name };
+            if (program is not null && PathUtil.Normalize(program[4..]) is { } target) yield return (name, target);
         }
     }
 
-    private static string[] SubKeys(RegistryKeyRef keyRef)
+    internal static string[] SubKeys(RegistryKeyRef keyRef)
     {
         try
         {

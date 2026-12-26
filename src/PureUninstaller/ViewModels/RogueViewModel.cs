@@ -11,12 +11,14 @@ public sealed class RogueItemViewModel(RogueFinding finding) : ObservableObject
 {
     public RogueFinding Finding { get; } = finding;
 
-    public bool IsChecked { get; set => Set(ref field, value); } = finding.Rule.Level == RogueLevel.Rogue;
+    public bool IsChecked { get; set => Set(ref field, value); } = finding.CheckedByDefault;
 
     public string Title => Finding.Title;
     public string Category => Finding.Rule.Category;
     public string Reason => Finding.Rule.Reason;
-    public bool IsOptional => Finding.Rule.Level == RogueLevel.Optional;
+    public bool IsOptional => Finding.Rule.Level == RogueLevel.Optional || Finding.IsWeak;
+    public string Basis => string.Join("。", new[] { Finding.IsWeak ? "只有文件名相符，可能是重名的其他软件，请核对路径" : "", Finding.Rule.Evidence.Length > 0 ? "依据：" + Finding.Rule.Evidence : "" }.Where(s => s.Length > 0));
+    public string Source => Finding.Rule.Source;
     public string Group => IsOptional ? "由你决定（默认不勾选）" : "建议清理";
 
     public string Evidence

@@ -8,6 +8,9 @@
             <RadioButton x:Name="NavSettings" DockPanel.Dock="Bottom" Style="{StaticResource Nav}" Checked="OnNavigate">
                 <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconSettings}"/><TextBlock Margin="12,0,0,0" Text="设置"/></StackPanel>
             </RadioButton>
+            <RadioButton x:Name="NavReport" DockPanel.Dock="Bottom" Style="{StaticResource Nav}" Checked="OnNavigate">
+                <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconReport}"/><TextBlock Margin="12,0,0,0" Text="诊断报告"/></StackPanel>
+            </RadioButton>
             <StackPanel>
                 <RadioButton x:Name="NavDesktop" Style="{StaticResource Nav}" Checked="OnNavigate">
                     <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconDesktop}"/><TextBlock Margin="12,0,0,0" Text="桌面程序"/></StackPanel>
@@ -18,12 +21,21 @@
                 <RadioButton x:Name="NavRogue" Style="{StaticResource Nav}" Checked="OnNavigate">
                     <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconShield}"/><TextBlock Margin="12,0,0,0" Text="流氓软件清理"/></StackPanel>
                 </RadioButton>
+                <RadioButton x:Name="NavForce" Style="{StaticResource Nav}" Checked="OnNavigate">
+                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconForce}"/><TextBlock Margin="12,0,0,0" Text="强制卸载"/></StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="NavMonitor" Style="{StaticResource Nav}" Checked="OnNavigate">
+                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconMonitor}"/><TextBlock Margin="12,0,0,0" Text="安装监控"/></StackPanel>
+                </RadioButton>
             </StackPanel>
         </DockPanel>
         <Grid Grid.Column="1" Margin="12,16,16,14">
             <v:AppPage x:Name="DesktopPage" Visibility="Collapsed"/>
             <v:AppPage x:Name="StorePage" Visibility="Collapsed"/>
             <v:RoguePage x:Name="RoguePageView" Visibility="Collapsed"/>
+            <v:ForcePage x:Name="ForcePageView" Visibility="Collapsed"/>
+            <v:MonitorPage x:Name="MonitorPageView" Visibility="Collapsed"/>
+            <v:ReportPage x:Name="ReportPageView" Visibility="Collapsed"/>
             <v:SettingsPage x:Name="SettingsPageView" Visibility="Collapsed"/>
         </Grid>
     </Grid>

@@ -6,6 +6,7 @@ public static class AppPaths
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify), "PureUninstaller");
     public static string BackupFolder => Path.Combine(DataFolder, "Backup");
     public static string LogFolder => Path.Combine(DataFolder, "Logs");
+    public static string MonitorFolder => Path.Combine(DataFolder, "Monitor");
     public static string SettingsFile => Path.Combine(DataFolder, "settings.json");
     public static string UserRulesFile => Path.Combine(DataFolder, "rogue-rules.user.json");
 }

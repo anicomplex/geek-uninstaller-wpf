@@ -121,23 +121,7 @@ public partial class AppPage : UserControl
     private async void OnUninstall(object sender, RoutedEventArgs e)
     {
         if (Current is not { } app) return;
-        if (app.Kind == AppKind.Store)
-        {
-            if (!MessageWindow.Confirm(Window.GetWindow(this), $"移除“{app.Name}”？", "应用和它的数据会从当前账户中删除。", "移除")) return;
-        }
-        else if (UninstallCommandBuilder.IsUninstallerMissing(app))
-        {
-            if (MessageWindow.Confirm(Window.GetWindow(this), $"“{app.Name}”的卸载程序不可用", "它自带的卸载程序缺失。可以改用强制删除：直接查找并删除它的文件和注册信息，删除前会让你确认清单。", "强制删除"))
-                await RunForceAsync([app]);
-            return;
-        }
-        else if (app.UninstallString is null && !app.IsMsi)
-        {
-            // 只登记了静默卸载命令，运行后不会再有任何提示，先问一声。
-            if (!MessageWindow.Confirm(Window.GetWindow(this), $"卸载“{app.Name}”？", "这个程序只提供静默卸载，开始后不会再弹出确认窗口。", "卸载")) return;
-        }
-        await UninstallFlow.RunAsync(Window.GetWindow(this)!, $"卸载 {app.Name}", [new UninstallJob { App = app }],
-            new UninstallOptions { UseRecycleBin = App.Settings.UseRecycleBin });
+        await UninstallFlow.UninstallAsync(Window.GetWindow(this)!, app);
     }
 
     private async void OnBatchUninstall(object sender, RoutedEventArgs e)
@@ -152,7 +136,7 @@ public partial class AppPage : UserControl
     private async void OnForceRemove(object sender, RoutedEventArgs e)
     {
         if (Current is not { } app) return;
-        if (MessageWindow.Confirm(Window.GetWindow(this), $"强制删除“{app.Name}”？",
+        if (MessageWindow.Confirm(Window.GetWindow(this), $"强制卸载“{app.Name}”？",
                 "不运行它自带的卸载程序，直接结束相关进程，再查找它的文件、注册表项、服务和快捷方式。\n\n适合卸载程序损坏或卸不掉的情况。删除前会列出清单让你确认。", "查找要删除的内容", danger: true))
             await RunForceAsync([app]);
     }

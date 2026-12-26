@@ -67,7 +67,7 @@ public static class RegistryAppProvider
         var isMsi = N("WindowsInstaller") == 1;
         var uninstall = S("UninstallString");
         var quiet = S("QuietUninstallString");
-        // 没有任何卸载方式的条目通常是系统组件；但保留带安装目录的，用户可以强制删除。
+        // 没有任何卸载方式的条目通常是系统组件；但保留带安装目录的，用户可以强制卸载。
         if (uninstall is null && quiet is null && !isMsi && S("InstallLocation") is null) return null;
 
         return new InstalledApp

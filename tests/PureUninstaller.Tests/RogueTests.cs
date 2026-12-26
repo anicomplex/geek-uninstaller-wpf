@@ -12,6 +12,7 @@ public class RogueTests
     [InlineData("2345看图王 v10.9", "2345")] [InlineData("快压 3.3.3.5", "kuaizip")] [InlineData("Flash Helper Service", "flash-helper")]
     [InlineData("小黑记事本", "generic-bundles")] [InlineData("鲁大师 6.1", "ludashi")] [InlineData("McAfee WebAdvisor", "mcafee-addons")]
     [InlineData("360安全卫士", "360")] [InlineData("驱动精灵", "drivergenius")]
+    [InlineData("速压 1.0", "kuaizip")] [InlineData("ABC看图", "generic-bundles")] [InlineData("DX强力修复", "dxrepair")] [InlineData("Clover 3.5.4", "clover")]
     public void Known_products_match(string name, string rule) => Assert.Equal(rule, Match(name)?.Id);
 
     [Theory]
@@ -20,6 +21,7 @@ public class RogueTests
     [InlineData("Mozilla Firefox (x64 zh-CN)")] [InlineData("Microsoft Edge")] [InlineData("Steam")] [InlineData("Visual Studio Code")] [InlineData("Intel Driver & Support Assistant")]
     [InlineData("NVIDIA 图形驱动程序 566.36")] [InlineData("Adobe Flash Player 32 PPAPI")] [InlineData("McAfee LiveSafe")] [InlineData("Everything 1.4")] [InlineData("Python 3.12")] [InlineData("迅雷")]
     [InlineData("微软电脑管家")] [InlineData("钉钉")] [InlineData("Wallpaper Engine")] [InlineData("Conduit")]
+    [InlineData("DirectX 修复工具")] [InlineData("DirectX Repair")] [InlineData("Clover Configurator")] [InlineData("爱奇艺")] [InlineData("酷我音乐")] [InlineData("福昕阅读器")] [InlineData("爱剪辑")]
     public void Legitimate_products_do_not_match(string name) => Assert.Null(Match(name));
 
     [Fact]
@@ -28,7 +30,8 @@ public class RogueTests
         Assert.Equal(Rules.Rules.Count, Rules.Rules.Select(r => r.Id).Distinct().Count());
         Assert.All(Rules.Rules, r =>
         {
-            Assert.NotEmpty(r.Names);
+            Assert.NotEmpty(r.Names.Concat(r.Files).Concat(r.Services));
+            Assert.True(r.Source.Length == 0 || r.Source.StartsWith("https://") && r.Evidence.Length > 0, r.Id);
             Assert.NotEmpty(r.Reason);
             Assert.NotEmpty(r.Category);
             // 防止通配写得过宽，把所有程序都命中。
@@ -53,6 +56,20 @@ public class RogueTests
         Assert.Contains(f.Traces, t => t.Kind == LeftoverKind.Service && t.Path == "KuaiZipUpdateChecker");
         Assert.DoesNotContain(f.Traces, t => t.Path == "Spooler");
         Assert.Empty(new RogueDetector(box.Layout, box.Guard, Rules).Scan([], [], [], [f.Key], null, default));
+    }
+
+    /// <summary>文件名会重名，单凭它命中的项目不能默认勾选；有服务名或目录佐证的才可以。</summary>
+    [Fact]
+    public void File_name_alone_is_never_checked_by_default()
+    {
+        using var box = new Sandbox();
+        var exe = box.MakeFile(Path.Combine(box.Layout.ProgramFiles, "SomeTool", "PCUpdateHelper.exe"));
+        List<RogueFinding> Scan(AutoStartEntry entry) => new RogueDetector(box.Layout, box.Guard, Rules).Scan([], [], [entry], [], null, default);
+        var weak = Assert.Single(Scan(new(LeftoverKind.Service, "SomeTool", exe, null, null)));
+        Assert.Equal("pcupdate-service", weak.Rule.Id);
+        Assert.True(weak.IsWeak);
+        Assert.False(weak.CheckedByDefault);
+        Assert.True(Assert.Single(Scan(new(LeftoverKind.Service, "KuaiZipUpdateChecker", @"C:\ProgramData\kz\up.dll", null, null))).CheckedByDefault);
     }
 
     [Theory]

@@ -2,7 +2,7 @@
     <UserControl.Resources>
         <ContextMenu x:Key="RowMenu" Opened="OnMenuOpened">
             <MenuItem Header="卸载(_U)…" InputGestureText="Enter" Click="OnUninstall"/>
-            <MenuItem x:Name="MenuForce" Header="强制删除(_F)…" Click="OnForceRemove" Tag="Desktop"/>
+            <MenuItem x:Name="MenuForce" Header="强制卸载(_F)…" Click="OnForceRemove" Tag="Desktop"/>
             <MenuItem Header="修改安装(_M)…" Click="OnModify" Tag="Modify"/>
             <MenuItem Header="仅从列表移除条目(_R)…" Click="OnRemoveEntry" Tag="Desktop"/>
             <Separator/>
