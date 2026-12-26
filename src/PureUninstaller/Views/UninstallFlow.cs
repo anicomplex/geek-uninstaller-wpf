@@ -33,6 +33,13 @@ public static class UninstallFlow
         window.ShowDialog();
 
         if (window.ReviewLeftovers) new LeftoverWindow(vm.PendingLeftovers) { Owner = owner }.ShowDialog();
+        if (window.ForceUnfinished)
+        {
+            // 前面已经有备份的，强制卸载时不再备份第二份。
+            var backed = vm.Jobs.Where(j => j.Job.Backup is not null).Select(j => j.Job.App!.Id).ToHashSet();
+            foreach (var group in vm.UnfinishedApps.ToLookup(a => backed.Contains(a.Id)))
+                await ForceAsync(owner, group, options with { CreateRestorePoint = false, FullBackup = options.FullBackup && !group.Key });
+        }
         // 残留是否删除要等用户确认完才知道，这时再收尾。卸载程序还没结束的不动。
         foreach (var backup in vm.Jobs.Where(j => !j.Job.StillRunning).Select(j => j.Job.Backup).OfType<AppBackupStore.Running>())
         {
@@ -41,7 +48,6 @@ public static class UninstallFlow
         }
         if (owner is MainWindow main) await main.RefreshAfterChangeAsync();
         if (window.ShowRecovery) (owner as MainWindow)?.ShowRecovery();
-        if (window.ForceUnfinished) await ForceAsync(owner, vm.UnfinishedApps, options with { CreateRestorePoint = false });
         return vm.Jobs.All(j => j.Status == JobStatus.Succeeded);
     }
 

@@ -28,6 +28,8 @@ public sealed record SavedApp
     public IReadOnlyList<(string Path, string Sddl)> Permissions { get; init; } = [];
     /// <summary>只读、隐藏、系统属性。卸载程序删除只读文件前会去掉只读，硬链接也会跟着变，所以单独记下。</summary>
     public IReadOnlyList<(string Path, FileAttributes Value)> Attributes { get; init; } = [];
+    /// <summary>被卸载程序注销的右键菜单应用包。</summary>
+    public IReadOnlyList<ExternalPackage> Packages { get; init; } = [];
     /// <summary>卸载程序删掉、但不在备份里的文件。</summary>
     public IReadOnlyList<string> Missing { get; init; } = [];
     public int FileCount { get; init; }
@@ -35,7 +37,7 @@ public sealed record SavedApp
     public int KeyCount { get; init; }
     public bool HasService { get; init; }
     public bool Restored { get; init; }
-    /// <summary>上次还原有一部分没有成功，可以接着还原。</summary>
+    /// <summary>软件只卸载了一半，或上次只还原了一部分：卸载条目虽然还在，仍可以还原。</summary>
     public bool Partial { get; init; }
 
     public string Id => Compat.FileName(Folder);
@@ -91,6 +93,7 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
         private readonly HashSet<string> _drives = new(StringComparer.OrdinalIgnoreCase);
         private List<LeftoverItem> _items = [];
         private HashSet<string> _listing = [];
+        private List<ExternalPackage> _packages = [];
         private RegistryTree _registry = null!;
         private SavedApp? _saved;
 
@@ -104,7 +107,10 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
         {
             var (layout, guard) = (_store.layout, _store.guard);
             _store.Prepare(Folder, _store.root);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             _registry = RegistryTree.Read(_store.RegistryRoots, ct);
+            var registryTime = watch.Elapsed.TotalSeconds;
+            _packages = ExternalPackages.List();
 
             var scanner = new LeftoverScanner(layout, guard);
             _items = scanner.Scan(_app, installed, ct).Concat(recorded).Where(i => i.Confidence == Confidence.High).ToList();
@@ -140,6 +146,7 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
                 _taskFiles.Add(entry.Name);
             }
             _listing = Listing(ct);
+            Log.Info($"完整备份 {_app.Name}：读取注册表 {registryTime:0.0} 秒，保存文件 {watch.Elapsed.TotalSeconds - registryTime:0.0} 秒");
         }
 
         private string TaskCopy(int index) => Path.Combine(Folder, "tasks", index.ToString(CultureInfo.InvariantCulture) + ".xml");
@@ -262,9 +269,12 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
             foreach (var folder in new[] { "System32", @"System32\drivers", "SysWOW64", "Fonts" })
             foreach (var file in FileTree.Children(Path.Combine(layout.Windows, folder)).OfType<FileInfo>()) list.Add(file.FullName);
             foreach (var program in InstallSnapshot.InstallRoots(layout))
-            foreach (var entry in FileTree.Walk(program, maxDepth: 1)) { ct.ThrowIfCancellationRequested(); list.Add(entry.FullName); }
+            foreach (var entry in FileTree.Walk(program, maxDepth: 1)) { ct.ThrowIfCancellationRequested(); if (!entry.FullName.Contains(@"\WindowsApps")) list.Add(entry.FullName); }
             return list;
         }
+
+        /// <summary>软件原封未动：卸载条目和当时保存的每个文件都还在。只要少了一个文件，备份就有用。</summary>
+        public bool IsUntouched => _app.RegistryKey?.Exists() != false && _folders.All(Directory.Exists) && _stored.Where(f => !_pool.Contains(f)).All(f => File.Exists(Long(f)));
 
         /// <summary>卸载结束后调用：对照注册表，丢掉用不上的部分，写入清单。</summary>
         public SavedApp Complete()
@@ -285,6 +295,14 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
             var missing = _listing.Where(p => !now.Contains(p) && !_stored.Contains(p) && !_stored.Any(s => PathUtil.IsInside(s, p)) && !Directory.Exists(Long(Stored(p))))
                 .OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
 
+            var registered = _packages.Count > 0 ? ExternalPackages.List().Select(p => p.FullName).ToHashSet() : [];
+            var packages = _packages.Where(p => !registered.Contains(p.FullName)).ToList();
+            foreach (var package in packages.Where(p => ExternalPackages.FindFile(Stored(p.Folder), p.Name) is null).ToList())
+            {
+                packages.Remove(package);
+                missing.Add($"右键菜单组件 {package.Name}");
+            }
+
             var owned = _items.Where(i => i.Kind == LeftoverKind.ScheduledTask).Select(i => i.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var tasks = new List<string>();
             for (var i = 0; i < _taskFiles.Count; i++)
@@ -297,7 +315,7 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
             _saved = new SavedApp
             {
                 Folder = Folder, Name = _app.Name, AppVersion = _app.Version, Time = DateTime.Now, Entry = _app.RegistryKey, Drives = _drives.OrderBy(d => d).ToList(),
-                Tasks = tasks, Changed = changed, Permissions = _permissions,
+                Partial = _app.RegistryKey?.Exists() == true, Tasks = tasks, Changed = changed, Permissions = _permissions, Packages = packages,
                 Attributes = _attributes.Where(a => _stored.Contains(a.Key) || Directory.Exists(Long(Stored(a.Key)))).Select(a => (a.Key, a.Value)).ToList(), Missing = missing, FileCount = _stored.Count,
                 SizeBytes = _stored.Sum(f => new FileInfo(Long(Stored(f))) is { Exists: true } info ? info.Length : 0), KeyCount = removed.Count,
                 HasService = removed.Any(k => k.Key.Path.StartsWith(@"SYSTEM\CurrentControlSet\Services\", StringComparison.OrdinalIgnoreCase)
@@ -315,11 +333,12 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
         public bool Settle()
         {
             if (_saved is null) return false;
-            if (_app.RegistryKey is { } entry ? entry.Exists() : _folders.All(Directory.Exists))
+            if (IsUntouched)
             {
                 Discard();
                 return false;
             }
+            if (_saved.Partial && _app.RegistryKey?.Exists() != true) _store.Write(_saved = _saved with { Partial = false });
             foreach (var group in _linked.Where(f => _stored.Contains(f) && File.Exists(Long(f))).GroupBy(f => f[..1]).ToList())
             {
                 if (new DriveInfo(group.Key).AvailableFreeSpace < group.Sum(f => new FileInfo(Long(f)).Length) + Reserve) continue;
@@ -393,7 +412,11 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
     public List<SavedApp> Load()
     {
         var list = new List<SavedApp>();
-        if (!IsTrusted(root)) return list;
+        if (!IsTrusted(root))
+        {
+            if (Directory.Exists(root)) Log.Warn($"完整备份目录的所有者不是管理员，已忽略：{root}");
+            return list;
+        }
         foreach (var folder in FileTree.Directories(root))
         {
             try { if (File.Exists(Path.Combine(folder.FullName, Manifest))) list.Add(Read(folder.FullName)); }
@@ -421,6 +444,8 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
             Put(from, drive + ":");
         }
 
+        foreach (var package in app.Packages)
+            if (ExternalPackages.Register(package) is { Length: > 0 } error) failed.Add($"右键菜单组件 {package.Name}：{error}");
         // 文件都放回后再登记，免得注册表指向不存在的程序。
         failed.AddRange(RegistryTree.Apply(registry));
         failed.AddRange(RegistryTree.Apply(app.Changed));
@@ -615,6 +640,7 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
         ("service", a.HasService), ("restored", a.Restored), ("partial", a.Partial),
         ("permissions", a.Permissions.Select(p => (object)new (string, object?)[] { ("path", p.Path), ("sddl", p.Sddl) }).ToArray()),
         ("attributes", a.Attributes.Select(p => (object)new (string, object?)[] { ("path", p.Path), ("value", ((int)p.Value).ToString(CultureInfo.InvariantCulture)) }).ToArray()),
+        ("packages", a.Packages.Select(p => (object)new (string, object?)[] { ("name", p.Name), ("full", p.FullName), ("folder", p.Folder) }).ToArray()),
         ("changed", a.Changed.Select(c => (object)new (string, object?)[]
         {
             ("hive", c.Key.HiveShortName), ("key", c.Key.Path), ("name", c.Before.Name), ("before", RegistryTree.Format(c.Before)), ("after", RegistryTree.Format(c.After)),
@@ -640,6 +666,7 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
             HasService = json.Bool("service", false), Restored = json.Bool("restored", false), Partial = json.Bool("partial", false),
             Permissions = json.Objects("permissions").Select(p => (p.String("path"), p.String("sddl"))).ToList(),
             Attributes = json.Objects("attributes").Select(p => (p.String("path"), (FileAttributes)Number(p, "value") & Special)).ToList(),
+            Packages = json.Objects("packages").Select(p => new ExternalPackage(p.String("name"), p.String("full"), p.String("folder"))).ToList(),
             Changed = json.Objects("changed").Select(c => new ChangedValue(Key(c) ?? throw new FormatException("备份清单的格式不对"),
                 RegistryTree.Parse(c.String("name", ""), c.String("before")), RegistryTree.Parse(c.String("name", ""), c.String("after")))).ToList(),
         };

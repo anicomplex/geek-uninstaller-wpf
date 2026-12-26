@@ -125,7 +125,7 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
         try
         {
             // 卸载没有进行，软件还在，不需要备份。
-            if (app.RegistryKey?.Exists() == true && !job.StillRunning && !options.ForceOnly)
+            if (!job.StillRunning && !options.ForceOnly && await Task.Run(() => backup.IsUntouched))
             {
                 job.Backup = null;
                 await Task.Run(backup.Discard);

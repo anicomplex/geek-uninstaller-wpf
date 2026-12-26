@@ -3,6 +3,8 @@
     <!-- WPF 项目的隐式 using 不包含 System.IO -->
     <Using Include="System.IO" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)Rules\rogue-rules.json" LogicalName="rogue-rules.json" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Web" />
     <Reference Include="System.Web.Extensions" />
     <!-- 以下两个包只在编译时使用，不会产生需要随程序分发的文件。 -->

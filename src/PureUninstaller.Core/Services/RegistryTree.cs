@@ -17,9 +17,10 @@ public sealed record ChangedValue(RegistryKeyRef Key, RawValue Before, RawValue 
 /// </summary>
 public sealed class RegistryTree
 {
-    private sealed class Node(string name, List<RawValue> values, Node[] children)
+    private sealed class Node(string name, long time, List<RawValue> values, Node[] children)
     {
         public string Name { get; } = name;
+        public long Time { get; } = time;
         public List<RawValue> Values { get; } = values;
         public Node[] Children { get; } = children;
         public Node? Child(string name) => Children.FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -52,6 +53,8 @@ public sealed class RegistryTree
         @"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", @"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Search",
         @"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Notifications", @"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Group Policy",
         @"HKCU\SOFTWARE\Microsoft\Windows\Shell", @"HKCU\SOFTWARE\Microsoft\SystemCertificates", @"HKCU\SOFTWARE\Classes\Local Settings",
+        // 应用包的登记由系统在注册应用包时写入，见 ExternalPackages。
+        @"HKLM\SOFTWARE\Classes\PackagedCom", @"HKCU\SOFTWARE\Classes\PackagedCom", @"HKCU\SOFTWARE\Classes\ActivatableClasses",
         @"HKLM\SOFTWARE\WOW6432Node\Classes", @"HKLM\SOFTWARE\WOW6432Node\WOW6432Node",
     }, StringComparer.OrdinalIgnoreCase);
 
@@ -73,6 +76,7 @@ public sealed class RegistryTree
 
     private static Node ReadNode(IntPtr key, string name, string path, int depth, CancellationToken ct)
     {
+        var time = RegistryNative.LastWrite(key);
         var values = RegistryNative.Values(key);
         var names = RegistryNative.SubKeys(key);
         var children = new Node?[names.Count];
@@ -85,13 +89,13 @@ public sealed class RegistryTree
             try { children[i] = ReadNode(child, names[i], childPath, depth + 1, ct); }
             finally { RegistryNative.RegCloseKey(child); }
         });
-        return new Node(name, values, children.OfType<Node>().ToArray());
+        return new Node(name, time, values, children.OfType<Node>().ToArray());
     }
 
-    /// <summary>上面几层并行，下面的顺序处理。留一半处理器给别的程序。</summary>
+    /// <summary>上面几层并行，下面的顺序处理。留一部分处理器给别的程序。</summary>
     private static void ForEach(int count, int depth, Action<int> action)
     {
-        if (depth < 3 && count > 1) Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(4, Environment.ProcessorCount / 2)) }, action);
+        if (depth < 3 && count > 1) Parallel.For(0, count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(6, Environment.ProcessorCount * 3 / 4)) }, action);
         else for (var i = 0; i < count; i++) action(i);
     }
 
@@ -122,11 +126,16 @@ public sealed class RegistryTree
     {
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var values = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var parents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in owned)
         {
             if (item.Kind == LeftoverKind.Service) keys.Add($@"HKLM\SYSTEM\CurrentControlSet\Services\{item.Path}");
             else if (item.Key is { } key && item.Kind == LeftoverKind.RegistryKey) keys.Add(key.ToString());
-            else if (item.Key is { } parent && item.Kind == LeftoverKind.RegistryValue) values.Add($"{parent}|{item.ValueName}");
+            else if (item.Key is { } parent && item.Kind == LeftoverKind.RegistryValue)
+            {
+                values.Add($"{parent}|{item.ValueName}");
+                parents.Add(parent.ToString());
+            }
         }
 
         var removed = new List<SavedKey>();
@@ -143,10 +152,11 @@ public sealed class RegistryTree
             try
             {
                 if (live == IntPtr.Zero) Add(at, node.Values);
-                else if (node.Values.Count > 0)
+                // 修改时间没变，值就没有变过，不用再读。
+                else if (node.Values.Count > 0 && (node.Time == 0 || node.Time != RegistryNative.LastWrite(live) || parents.Contains(path)))
                 {
                     var now = RegistryNative.Values(live).GroupBy(v => v.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
-                    var lost = node.Values.Where(v => !now.ContainsKey(v.Name) || values.Count > 0 && values.Contains($"{path}|{v.Name}")).ToList();
+                    var lost = node.Values.Where(v => !now.ContainsKey(v.Name) || values.Contains($"{path}|{v.Name}")).ToList();
                     if (lost.Count > 0) Add(at, lost);
                     if (TracksChanges(path))
                         foreach (var v in node.Values)

@@ -85,6 +85,17 @@ internal static class RegistryNative
         }
     }
 
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegQueryInfoKeyW(IntPtr key, IntPtr cls, IntPtr clsLength, IntPtr reserved, IntPtr subKeys, IntPtr maxSubKey, IntPtr maxClass,
+        IntPtr values, IntPtr maxName, IntPtr maxValue, IntPtr security, out long time);
+
+    /// <summary>键最后一次被修改的时间，读不到时为 0。</summary>
+    public static long LastWrite(IntPtr key)
+    {
+        var z = IntPtr.Zero;
+        return RegQueryInfoKeyW(key, z, z, z, z, z, z, z, z, z, z, out var time) == 0 ? time : 0;
+    }
+
     public static bool HasValue(IntPtr key, string name)
     {
         var size = 0;

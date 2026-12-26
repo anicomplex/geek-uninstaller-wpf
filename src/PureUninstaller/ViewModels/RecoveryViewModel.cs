@@ -31,7 +31,7 @@ public sealed class SessionViewModel(RecoverySession? session, int available, Sa
         {
             if (Saved is not null)
                 return Saved.Restored ? "已还原" : $"{Saved.FileCount} 个文件，{PathUtil.FormatSize(Saved.SizeBytes)}，注册表 {Saved.KeyCount} 项"
-                    + (Saved.Partial ? "，上次有一部分没有还原" : "") + (Saved.Missing.Count > 0 ? $"，有 {Saved.Missing.Count} 处变化没有备份到" : "") + Expiry;
+                    + (Saved.Partial ? "，软件只卸载或还原了一部分" : "") + (Saved.Missing.Count > 0 ? $"，有 {Saved.Missing.Count} 处变化没有备份到" : "") + Expiry;
             if (Session!.IsLegacy) return "没有清单，不能在这里还原。打开文件夹，双击里面的 .reg 文件可以恢复注册表。";
             var restored = Session.Items.Count(i => i.Restored);
             return $"清理了 {Session.Items.Count} 项残留" + (restored > 0 ? $"，已还原 {restored} 项" : "") + (available > 0 ? $"，可还原 {available} 项" : "，没有可还原的内容");

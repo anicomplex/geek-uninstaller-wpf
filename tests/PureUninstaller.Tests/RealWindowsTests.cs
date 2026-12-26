@@ -165,7 +165,10 @@ public class RealWindowsTests
         SortedDictionary<string, string> Snapshot() => new(FileTree.Walk(folder).OfType<FileInfo>().ToDictionary(f => f.FullName,
             f => $"{f.Length}|{f.LastWriteTimeUtc:o}|{f.Attributes & (FileAttributes.ReadOnly | FileAttributes.Hidden)}|{f.GetAccessControl(System.Security.AccessControl.AccessControlSections.Access).GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Access)}"));
         var before = Snapshot();
+        var packages = ExternalPackages.List().Where(p => PathUtil.SameOrInside(p.Folder, folder)).ToList();
+        output.WriteLine("右键菜单组件：" + string.Join("；", packages));
         Assert.NotEmpty(before);
+        if (program == "notepad++.exe" && Environment.OSVersion.Version.Build >= 22000) Assert.NotEmpty(packages);
 
         var store = AppBackupStore.Default;
         SavedApp? saved = null;
@@ -191,6 +194,7 @@ public class RealWindowsTests
 
             Assert.Equal(before, Snapshot());
             Assert.Equal(path, MachinePath());
+            Assert.Equal(packages, ExternalPackages.List().Where(p => PathUtil.SameOrInside(p.Folder, folder)));
             Assert.Equal(app.Version, Find()?.Version);
             foreach (var key in removed)
             {

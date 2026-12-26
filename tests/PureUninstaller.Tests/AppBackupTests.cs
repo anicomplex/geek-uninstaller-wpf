@@ -125,6 +125,25 @@ public class AppBackupTests
     }
 
     [Fact]
+    public async Task Half_finished_uninstall_keeps_the_backup_and_can_be_restored()
+    {
+        using var box = new Sandbox();
+        var (app, _, files, keys) = Install(box);
+        var store = Store(box);
+        var job = new UninstallJob { App = app };
+        // 删了主程序，卸载条目却还在。
+        await Engine(box, store, new Uninstaller(() => Uninstall([files[1]], [keys[0]]))).RunAsync([job], Full, default);
+        Assert.Equal(JobStatus.NeedsConfirmation, job.Status);
+        Assert.True(job.Backup!.Settle());
+        var result = store.Restore(Assert.Single(store.Load()));
+        Assert.True(result.Ok, string.Join("\n", result.Failed));
+        Assert.Equal("main", File.ReadAllText(files[1]));
+        Assert.True(keys[0].Exists());
+        File.SetAttributes(files[2], FileAttributes.Normal);
+        store.Delete(store.Load()[0]);
+    }
+
+    [Fact]
     public void Files_left_behind_are_detached_and_never_overwritten()
     {
         using var box = new Sandbox();
