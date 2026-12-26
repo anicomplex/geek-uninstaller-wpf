@@ -1,0 +1,52 @@
+name: 构建
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: 生成 exe
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: 测试
+        shell: pwsh
+        run: |
+          dotnet build tests/PureUninstaller.Tests -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./tests/PureUninstaller.Tests/bin/Release/net48/PureUninstaller.Tests.exe -noColor
+
+      - name: 界面检查
+        if: ${{ !cancelled() }}
+        shell: powershell
+        run: ./tests/ui-check.ps1 -Exe dist/PureUninstaller.exe -Output ui-check
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: ui-check
+          path: ui-check
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PureUninstaller
+          path: dist/PureUninstaller.exe
+          if-no-files-found: error

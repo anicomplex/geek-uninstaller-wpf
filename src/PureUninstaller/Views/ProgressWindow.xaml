@@ -30,7 +30,7 @@
         </Border>
         <DockPanel Grid.Row="4" Margin="0,14,0,0" LastChildFill="False">
             <Button Style="{StaticResource Link}" x:Name="LogToggle" Content="显示日志" Click="OnToggleLog"/>
-            <Button Style="{StaticResource Link}" Content="打开备份" Click="OnOpenBackup" Visibility="{Binding BackupFolder, Converter={StaticResource NotEmptyVis}}"/>
+            <Button Style="{StaticResource Link}" Content="恢复中心" Click="OnOpenBackup" Visibility="{Binding BackupFolder, Converter={StaticResource NotEmptyVis}}"/>
             <Button x:Name="CloseButton" DockPanel.Dock="Right" Content="关闭" Click="OnClose" IsCancel="True"/>
             <Button x:Name="ReviewButton" DockPanel.Dock="Right" Margin="0,0,8,0" Style="{StaticResource Primary}" Click="OnReview" Visibility="{Binding LeftoverCount, Converter={StaticResource NotEmptyVis}}">
                 <TextBlock Text="{Binding LeftoverCount, StringFormat=查看残留 ({0})}"/>

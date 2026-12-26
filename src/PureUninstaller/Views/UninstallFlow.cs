@@ -39,6 +39,7 @@ public static class UninstallFlow
 
         if (window.ReviewLeftovers) new LeftoverWindow(vm.PendingLeftovers) { Owner = owner }.ShowDialog();
         if (owner is MainWindow main) await main.RefreshAfterChangeAsync();
+        if (window.ShowRecovery) (owner as MainWindow)?.ShowRecovery();
         if (window.ForceUnfinished) await ForceAsync(owner, vm.UnfinishedApps);
         return vm.Jobs.All(j => j.Status == JobStatus.Succeeded);
     }

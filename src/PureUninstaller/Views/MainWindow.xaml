@@ -21,11 +21,17 @@
                 <RadioButton x:Name="NavRogue" Style="{StaticResource Nav}" Checked="OnNavigate">
                     <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconShield}"/><TextBlock Margin="12,0,0,0" Text="流氓软件清理"/></StackPanel>
                 </RadioButton>
+                <RadioButton x:Name="NavStartup" Style="{StaticResource Nav}" Checked="OnNavigate">
+                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconStartup}"/><TextBlock Margin="12,0,0,0" Text="启动项"/></StackPanel>
+                </RadioButton>
                 <RadioButton x:Name="NavForce" Style="{StaticResource Nav}" Checked="OnNavigate">
                     <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconForce}"/><TextBlock Margin="12,0,0,0" Text="强制卸载"/></StackPanel>
                 </RadioButton>
                 <RadioButton x:Name="NavMonitor" Style="{StaticResource Nav}" Checked="OnNavigate">
                     <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconMonitor}"/><TextBlock Margin="12,0,0,0" Text="安装监控"/></StackPanel>
+                </RadioButton>
+                <RadioButton x:Name="NavRecovery" Style="{StaticResource Nav}" Checked="OnNavigate">
+                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconRecovery}"/><TextBlock Margin="12,0,0,0" Text="恢复中心"/></StackPanel>
                 </RadioButton>
             </StackPanel>
         </DockPanel>
@@ -33,8 +39,10 @@
             <v:AppPage x:Name="DesktopPage" Visibility="Collapsed"/>
             <v:AppPage x:Name="StorePage" Visibility="Collapsed"/>
             <v:RoguePage x:Name="RoguePageView" Visibility="Collapsed"/>
+            <v:StartupPage x:Name="StartupPageView" Visibility="Collapsed"/>
             <v:ForcePage x:Name="ForcePageView" Visibility="Collapsed"/>
             <v:MonitorPage x:Name="MonitorPageView" Visibility="Collapsed"/>
+            <v:RecoveryPage x:Name="RecoveryPageView" Visibility="Collapsed"/>
             <v:ReportPage x:Name="ReportPageView" Visibility="Collapsed"/>
             <v:SettingsPage x:Name="SettingsPageView" Visibility="Collapsed"/>
         </Grid>

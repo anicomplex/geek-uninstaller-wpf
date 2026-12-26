@@ -1,0 +1,13 @@
+<Window x:Class="PureUninstaller.Views.HunterWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Style="{StaticResource BaseWindow}" Title="定位弹窗" Icon="/Assets/app.ico"
+        Width="380" SizeToContent="Height" ResizeMode="NoResize" Topmost="True">
+    <DockPanel Margin="18,16">
+        <Border x:Name="Crosshair" DockPanel.Dock="Left" Width="60" Height="60" CornerRadius="8" Background="{DynamicResource AccentSoft}" Cursor="Cross" VerticalAlignment="Top"
+                MouseLeftButtonDown="OnDown" MouseMove="OnMove" MouseLeftButtonUp="OnUp" LostMouseCapture="OnLost" AutomationProperties.Name="准星">
+            <Path Style="{StaticResource Icon}" Width="34" Height="34" Stroke="{DynamicResource Accent}" Data="{StaticResource IconTarget}"/>
+        </Border>
+        <StackPanel Margin="16,0,0,0">
+            <TextBlock Text="按住准星，拖到弹窗上松开" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="Info" Margin="0,6,0,0" MinHeight="38" TextWrapping="Wrap" LineHeight="19" Style="{StaticResource Muted}" Text="弹窗还没出现也可以先开着这个小窗口等它。"/>
+        </StackPanel>
+    </DockPanel>
+</Window>

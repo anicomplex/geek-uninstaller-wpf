@@ -29,6 +29,7 @@ public partial class ProgressWindow : Window
 
     public bool ReviewLeftovers { get; private set; }
     public bool ForceUnfinished { get; private set; }
+    public bool ShowRecovery { get; private set; }
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
@@ -68,6 +69,7 @@ public partial class ProgressWindow : Window
 
     private void OnOpenBackup(object sender, RoutedEventArgs e)
     {
-        if (_vm.BackupFolder is { } folder) ShellActions.OpenFolder(folder);
+        ShowRecovery = true;
+        Close();
     }
 }

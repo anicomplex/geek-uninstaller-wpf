@@ -22,6 +22,21 @@ public static class ProcessService
         return list;
     }
 
+    /// <summary>结束指定的一个进程。进程号可能已被别的程序重用，所以同时核对路径。</summary>
+    public static bool Kill(int id, string path)
+    {
+        try
+        {
+            if (NativeMethods.GetProcessPath(id) is not { } current) return true;
+            if (!PathUtil.Same(current, path)) return false;
+            using var process = Process.GetProcessById(id);
+            process.Kill();
+            return process.WaitForExit(3000);
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return true; }
+        catch (System.ComponentModel.Win32Exception) { return false; }
+    }
+
     /// <summary>结束安装目录下的进程。Windows 目录里的进程永远不会被结束。</summary>
     public static int KillWhere(Func<RunningProcess, bool> predicate, Action<string>? log = null)
     {

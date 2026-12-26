@@ -12,7 +12,8 @@
                         <TextBlock Text="把程序文件、快捷方式或安装文件夹拖到这里" HorizontalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
                             <Button Content="选择程序或快捷方式…" Click="OnPickFile" Margin="0,0,8,0"/>
-                            <Button Content="选择文件夹…" Click="OnPickFolder"/>
+                            <Button Content="选择文件夹…" Click="OnPickFolder" Margin="0,0,8,0"/>
+                            <Button Content="定位窗口…" Click="OnHunt" ToolTip="把准星拖到它的窗口上"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>

@@ -7,6 +7,7 @@ public static class AppPaths
     public static string BackupFolder => Path.Combine(DataFolder, "Backup");
     public static string LogFolder => Path.Combine(DataFolder, "Logs");
     public static string MonitorFolder => Path.Combine(DataFolder, "Monitor");
+    public static string StartupStateFile => Path.Combine(DataFolder, "startup.json");
     public static string SettingsFile => Path.Combine(DataFolder, "settings.json");
     public static string UserRulesFile => Path.Combine(DataFolder, "rogue-rules.user.json");
 }

@@ -26,6 +26,11 @@ public partial class RoguePage : UserControl
 
     private async void OnScan(object sender, RoutedEventArgs e) => await ViewModel.ScanAsync();
 
+    private async void OnHunt(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is MainWindow main) await PopupWindow.RunAsync(main);
+    }
+
     private void OnTrust(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is RogueItemViewModel item) ViewModel.Trust(item);

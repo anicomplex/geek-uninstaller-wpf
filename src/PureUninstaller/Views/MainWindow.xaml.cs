@@ -31,9 +31,17 @@ public partial class MainWindow : Window
             await MonitorPageView.StartAsync(path);
             return;
         }
+        ShowForce(path);
+    }
+
+    /// <summary>打开强制卸载页，并根据文件预填。</summary>
+    public void ShowForce(string path)
+    {
         NavForce.IsChecked = true;
         ForcePageView.Inspect(path);
     }
+
+    public void ShowRecovery() => NavRecovery.IsChecked = true;
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -45,7 +53,8 @@ public partial class MainWindow : Window
     private void OnNavigate(object sender, RoutedEventArgs e)
     {
         (UIElement Page, object Nav)[] pages = [(DesktopPage, NavDesktop), (StorePage, NavStore), (RoguePageView, NavRogue),
-            (ForcePageView, NavForce), (MonitorPageView, NavMonitor), (ReportPageView, NavReport), (SettingsPageView, NavSettings)];
+            (StartupPageView, NavStartup), (ForcePageView, NavForce), (MonitorPageView, NavMonitor), (RecoveryPageView, NavRecovery),
+            (ReportPageView, NavReport), (SettingsPageView, NavSettings)];
         foreach (var (page, nav) in pages) page.Visibility = nav == sender ? Visibility.Visible : Visibility.Collapsed;
         if (sender == NavDesktop) DesktopPage.EnsureLoaded();
         else if (sender == NavStore) StorePage.EnsureLoaded();

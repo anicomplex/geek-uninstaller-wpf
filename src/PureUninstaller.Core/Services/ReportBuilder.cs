@@ -167,6 +167,8 @@ public sealed class ReportBuilder(SystemLayout layout, SafetyGuard guard, Redact
             finally { File.Delete(file); }
         }));
         Check("读取快捷方式", () => $"{LeftoverScanner.EnumerateShortcuts(layout).Count()} 个");
+        Check("读取回收站", () => $"{RecycleBin.Current.Items().Count} 项");
+        Check("读取恢复记录", () => $"{RecoveryCenter.Default.Load().Count} 次操作");
         Check("加载流氓软件规则", () =>
         {
             var (rules, error) = RogueRuleSet.LoadAll(AppPaths.UserRulesFile);

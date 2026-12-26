@@ -6,7 +6,7 @@ using PureUninstaller.Core.Models;
 namespace PureUninstaller.Core.Services;
 
 /// <summary>一个会自动启动的条目：服务、计划任务或启动项。</summary>
-public sealed record AutoStartEntry(LeftoverKind Kind, string Name, string Executable, RegistryKeyRef? Key, string? ValueName, string? ExtraFile = null)
+public sealed record AutoStartEntry(LeftoverKind Kind, string Name, string Executable, RegistryKeyRef? Key, string? ValueName, string? ExtraFile = null, string Command = "")
 {
     public string DisplayPath => Kind == LeftoverKind.RegistryValue ? $@"{Key}\{ValueName}" : Name;
 
@@ -47,7 +47,7 @@ public static class PersistenceScanner
             foreach (var name in key.GetValueNames())
             {
                 if (name.Length > 0 && key.GetValue(name) is string text && CommandLine.Parse(text) is { } cmd)
-                    yield return new AutoStartEntry(LeftoverKind.RegistryValue, name, ResolveHost(cmd), keyRef, name);
+                    yield return new AutoStartEntry(LeftoverKind.RegistryValue, name, ResolveHost(cmd), keyRef, name, Command: text);
             }
         }
     }
@@ -74,7 +74,7 @@ public static class PersistenceScanner
                         exe = (parameters?.GetValue("ServiceDll") ?? key.GetValue("ServiceDll")) as string ?? exe;
                     }
                     entry = new AutoStartEntry(LeftoverKind.Service, name, Environment.ExpandEnvironmentVariables(exe),
-                        new RegistryKeyRef(root.Hive, $@"{root.Path}\{name}"), null);
+                        new RegistryKeyRef(root.Hive, $@"{root.Path}\{name}"), null, Command: image);
                 }
             }
             catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
@@ -98,6 +98,7 @@ public static class PersistenceScanner
             var name = file[tasksFolder.TrimEnd('\\').Length..];
             if (name.StartsWith(@"\Microsoft\", StringComparison.OrdinalIgnoreCase)) continue;
             string? exe = null;
+            var command = "";
             try
             {
                 using var reader = XmlReader.Create(file, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
@@ -107,16 +108,20 @@ public static class PersistenceScanner
                         File: e.Elements().FirstOrDefault(c => c.Name.LocalName == "Command")?.Value,
                         Args: e.Elements().FirstOrDefault(c => c.Name.LocalName == "Arguments")?.Value))
                     .Where(e => !string.IsNullOrWhiteSpace(e.File))
-                    .Select(e => ResolveHost(new CommandLine(Environment.ExpandEnvironmentVariables(e.File!.Trim().Trim('"')), e.Args ?? "")))
+                    .Select(e =>
+                    {
+                        command = $"{e.File!.Trim()} {e.Args}".Trim();
+                        return ResolveHost(new CommandLine(Environment.ExpandEnvironmentVariables(e.File!.Trim().Trim('"')), e.Args ?? ""));
+                    })
                     .FirstOrDefault();
             }
             catch (Exception e) when (e is XmlException or IOException or UnauthorizedAccessException) { }
-            if (exe is not null) yield return new AutoStartEntry(LeftoverKind.ScheduledTask, name, exe, null, null, file);
+            if (exe is not null) yield return new AutoStartEntry(LeftoverKind.ScheduledTask, name, exe, null, null, file, command);
         }
     }
 
     /// <summary>通过 rundll32 / cmd 间接启动时，取真正的目标文件。</summary>
-    private static string ResolveHost(CommandLine cmd)
+    internal static string ResolveHost(CommandLine cmd)
     {
         if (cmd.FileIs("rundll32.exe") && cmd.Arguments.Length > 0)
         {

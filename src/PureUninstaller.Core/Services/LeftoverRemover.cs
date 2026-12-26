@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Microsoft.Win32;
 using PureUninstaller.Core.Models;
 using PureUninstaller.Core.Native;
@@ -10,10 +9,13 @@ public sealed class LeftoverRemover(SystemLayout layout, SafetyGuard guard)
 {
     private string? _backupFolder;
     private int _backupIndex;
+    private string _currentBackup = "";
+    private bool _currentRecycled;
+    private readonly List<RemovedItem> _removed = [];
 
     public bool UseRecycleBin { get; init; } = true;
     public string BackupRoot { get; init; } = AppPaths.BackupFolder;
-    /// <summary>本次操作产生的备份目录；没有备份任何内容时为 null。</summary>
+    /// <summary>本次操作的备份目录，含恢复清单；什么都没删时为 null。</summary>
     public string? BackupFolder => _backupFolder;
 
     public List<RemovalResult> Remove(IEnumerable<LeftoverItem> items, IProgress<string>? progress = null)
@@ -23,6 +25,8 @@ public sealed class LeftoverRemover(SystemLayout layout, SafetyGuard guard)
         foreach (var item in items.OrderBy(Order))
         {
             RemovalResult result;
+            var began = DateTime.UtcNow;
+            (_currentBackup, _currentRecycled) = ("", false);
             try { result = RemoveOne(item); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException
                                           or System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException
@@ -36,8 +40,18 @@ public sealed class LeftoverRemover(SystemLayout layout, SafetyGuard guard)
             else if (result.Ok) Log.Info(text);
             else Log.Warn(text);
             results.Add(result);
+            if (result.Status is RemovalStatus.Deleted or RemovalStatus.PendingReboot)
+                _removed.Add(new RemovedItem { Item = item, Status = result.Status, Backup = _currentBackup, InRecycleBin = _currentRecycled, BeganUtc = began, EndedUtc = DateTime.UtcNow });
         }
+        SaveManifest();
         return results;
+    }
+
+    private void SaveManifest()
+    {
+        if (_removed.Count == 0) return;
+        try { new RecoverySession { Folder = EnsureBackupFolder(), Time = DateTime.Now, Items = _removed }.Save(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"恢复清单没有写入：{e.Message}"); }
     }
 
     private static int Order(LeftoverItem item) => item.Kind switch
@@ -87,7 +101,7 @@ public sealed class LeftoverRemover(SystemLayout layout, SafetyGuard guard)
             return new(item, RemovalStatus.Deleted, "目录联接，目标未动");
         }
 
-        if (UseRecycleBin) NativeMethods.MoveToRecycleBin(dir.FullName);
+        if (UseRecycleBin) _currentRecycled = NativeMethods.MoveToRecycleBin(dir.FullName);
         else TryDeleteTree(dir);
 
         dir.Refresh();
@@ -147,7 +161,7 @@ public sealed class LeftoverRemover(SystemLayout layout, SafetyGuard guard)
     {
         if (!guard.CanDeleteFile(item.Path)) return new(item, RemovalStatus.Refused);
         if (!File.Exists(item.Path)) return new(item, RemovalStatus.AlreadyGone);
-        if (UseRecycleBin) NativeMethods.MoveToRecycleBin(item.Path);
+        if (UseRecycleBin) _currentRecycled = NativeMethods.MoveToRecycleBin(item.Path);
         else File.Delete(item.Path);
         if (!File.Exists(item.Path)) return new(item, RemovalStatus.Deleted);
         return NativeMethods.DeleteOnReboot(item.Path)
@@ -179,18 +193,29 @@ public sealed class LeftoverRemover(SystemLayout layout, SafetyGuard guard)
 
     // ---- 服务与计划任务 ----
 
+    internal static bool IsServiceName(string name) => name.Length > 0 && name.IndexOfAny(['\\', '/', '"']) < 0;
+
+    internal static RegistryKeyRef ServiceKey(string name) => new(RegistryHive.LocalMachine, $@"SYSTEM\CurrentControlSet\Services\{name}");
+
+    /// <summary>任务对应的文件；不在任务目录里，或属于 Windows 自带的任务时返回 null。</summary>
+    internal static string? TaskFile(SystemLayout layout, string name)
+    {
+        var file = Path.GetFullPath(layout.TasksFolder + "\\" + name.TrimStart('\\'));
+        return PathUtil.IsInside(file, layout.TasksFolder) && !PathUtil.SameOrInside(file, Path.Combine(layout.TasksFolder, "Microsoft")) ? file : null;
+    }
+
     private RemovalResult RemoveService(LeftoverItem item)
     {
-        var keyRef = new RegistryKeyRef(RegistryHive.LocalMachine, $@"SYSTEM\CurrentControlSet\Services\{item.Path}");
-        if (item.Path.Length == 0 || item.Path.IndexOfAny(['\\', '/', '"']) >= 0) return new(item, RemovalStatus.Refused);
+        if (!IsServiceName(item.Path)) return new(item, RemovalStatus.Refused);
+        var keyRef = ServiceKey(item.Path);
         using (var key = keyRef.Open())
         {
             if (key is null) return new(item, RemovalStatus.AlreadyGone);
             if (key.GetValue("Type") is not int type || (type & 0x30) == 0 || (type & 0x0F) != 0) return new(item, RemovalStatus.Refused, "驱动服务");
         }
         RegistryBackup.Save(keyRef, null, NextBackupFile($"service-{item.Path}", ".reg"));
-        RunSystemTool("sc.exe", "stop", item.Path);
-        var code = RunSystemTool("sc.exe", "delete", item.Path);
+        SystemTool.Run("sc.exe", "stop", item.Path);
+        var code = SystemTool.Run("sc.exe", "delete", item.Path);
         if (!keyRef.Exists()) return new(item, RemovalStatus.Deleted);
         // 服务仍被占用时，系统会标记为待删除，重启后消失（1072 = 已标记删除）。
         return code is 0 or 1072 ? new(item, RemovalStatus.PendingReboot, "服务已标记删除") : new(item, RemovalStatus.Failed, $"sc.exe 返回 {code}");
@@ -198,20 +223,11 @@ public sealed class LeftoverRemover(SystemLayout layout, SafetyGuard guard)
 
     private RemovalResult RemoveTask(LeftoverItem item)
     {
-        var file = Path.GetFullPath(layout.TasksFolder + "\\" + item.Path.TrimStart('\\'));
-        if (!PathUtil.IsInside(file, layout.TasksFolder) || PathUtil.IsInside(file, Path.Combine(layout.TasksFolder, "Microsoft")))
-            return new(item, RemovalStatus.Refused);
+        if (TaskFile(layout, item.Path) is not { } file) return new(item, RemovalStatus.Refused);
         if (!File.Exists(file)) return new(item, RemovalStatus.AlreadyGone);
         File.Copy(file, NextBackupFile($"task-{Compat.FileName(file)}", ".xml"));
-        var code = RunSystemTool("schtasks.exe", "/delete", "/tn", item.Path, "/f");
+        var code = SystemTool.Run("schtasks.exe", "/delete", "/tn", item.Path, "/f");
         return File.Exists(file) ? new(item, RemovalStatus.Failed, $"schtasks.exe 返回 {code}") : new(item, RemovalStatus.Deleted);
-    }
-
-    private static int RunSystemTool(string exe, params string[] args)
-    {
-        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, exe), Compat.JoinArguments(args)) { CreateNoWindow = true, UseShellExecute = false };
-        using var process = Process.Start(info)!;
-        return process.WaitForExit(20000) ? process.ExitCode : -1;
     }
 
     // ---- 快捷方式 ----
@@ -228,15 +244,21 @@ public sealed class LeftoverRemover(SystemLayout layout, SafetyGuard guard)
         });
     }
 
-    private string NextBackupFile(string name, string extension)
+    private string EnsureBackupFolder()
     {
         if (_backupFolder is null)
         {
             _backupFolder = Path.Combine(BackupRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
             Directory.CreateDirectory(_backupFolder);
         }
+        return _backupFolder;
+    }
+
+    private string NextBackupFile(string name, string extension)
+    {
         var safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         if (safe.Length > 60) safe = safe[..60];
-        return Path.Combine(_backupFolder, $"{++_backupIndex:000}-{safe}{extension}");
+        _currentBackup = $"{++_backupIndex:000}-{safe}{extension}";
+        return Path.Combine(EnsureBackupFolder(), _currentBackup);
     }
 }

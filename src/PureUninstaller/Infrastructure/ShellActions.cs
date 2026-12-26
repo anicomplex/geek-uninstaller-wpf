@@ -13,6 +13,13 @@ public static class ShellActions
         if (Directory.Exists(path)) Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), Compat.JoinArguments(path)));
     }
 
+    /// <summary>在资源管理器中选中文件；文件不在时打开所在文件夹。</summary>
+    public static void ShowFile(string path)
+    {
+        if (!File.Exists(path)) OpenFolder(Path.GetDirectoryName(path) ?? "");
+        else Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"/select,\"{path}\""));
+    }
+
     /// <summary>只打开网页地址。注册表里的“官网”字段由安装包写入，可能是本地程序路径。</summary>
     public static bool OpenUrl(string? url)
     {

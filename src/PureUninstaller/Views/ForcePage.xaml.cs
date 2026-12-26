@@ -43,6 +43,8 @@ public partial class ForcePage : UserControl
         if (FolderPicker.Pick(Owner, "选择程序的安装文件夹") is { } folder) Inspect(folder);
     }
 
+    private async void OnHunt(object sender, RoutedEventArgs e) => await PopupWindow.RunAsync((MainWindow)Owner);
+
     private async void OnEdited(object sender, TextChangedEventArgs e)
     {
         GoButton.IsEnabled = NameBox.Text.Trim().Length > 0 || FolderBox.Text.Trim().Length > 0;

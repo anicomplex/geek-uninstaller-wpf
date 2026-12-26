@@ -2,7 +2,10 @@
     <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,14">
-            <Button DockPanel.Dock="Right" VerticalAlignment="Top" Content="重新扫描" Click="OnScan"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                <Button Content="定位弹窗…" Click="OnHunt" Margin="0,0,8,0" ToolTip="把准星拖到弹窗上，找出它是哪个软件弹的"/>
+                <Button Content="重新扫描" Click="OnScan"/>
+            </StackPanel>
             <StackPanel>
                 <TextBlock Text="{Binding Headline}" Style="{StaticResource Title}"/>
                 <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Style="{StaticResource Muted}"

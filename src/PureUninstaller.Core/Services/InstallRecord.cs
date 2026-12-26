@@ -231,13 +231,7 @@ public sealed class InstallRecordStore(string folder)
         ("name", r.Name), ("publisher", r.Publisher), ("installer", r.Installer),
         ("startedAt", r.StartedAt.ToString("s", CultureInfo.InvariantCulture)), ("finishedAt", r.FinishedAt.ToString("s", CultureInfo.InvariantCulture)),
         ("appIds", r.AppIds), ("appNames", r.AppNames), ("notes", r.Notes),
-        ("items", r.Items.Select(i => (object)new (string, object?)[]
-        {
-            ("kind", i.Kind.ToString()), ("path", i.Path),
-            ("hive", i.Key?.HiveShortName ?? ""), ("key", i.Key?.Path ?? ""), ("value", i.ValueName ?? ""),
-            ("confidence", i.Confidence.ToString()), ("reason", i.Reason),
-            ("size", i.SizeBytes.ToString(CultureInfo.InvariantCulture)),
-        }).ToArray()),
+        ("items", r.Items.Select(i => (object)LeftoverJson.Write(i)).ToArray()),
     });
 
     internal static InstallRecord Parse(string text, string id)
@@ -250,19 +244,7 @@ public sealed class InstallRecordStore(string folder)
             Id = id, Name = name, Publisher = json.String("publisher", ""), Installer = json.String("installer", ""),
             StartedAt = Date("startedAt"), FinishedAt = Date("finishedAt"),
             AppIds = json.Strings("appIds"), AppNames = json.Strings("appNames"), Notes = json.Strings("notes"),
-            Items = json.Objects("items").Select(i => new LeftoverItem
-            {
-                Kind = i.Enum("kind", LeftoverKind.File), Path = i.String("path"),
-                Key = i.String("hive", "") switch
-                {
-                    "HKLM" => new RegistryKeyRef(RegistryHive.LocalMachine, i.String("key", "")),
-                    "HKCU" => new RegistryKeyRef(RegistryHive.CurrentUser, i.String("key", "")),
-                    _ => null,
-                },
-                ValueName = i.String("value", "") is { Length: > 0 } v ? v : null,
-                Confidence = i.Enum("confidence", Confidence.Low), Reason = i.String("reason", ""), AppName = name,
-                SizeBytes = long.TryParse(i.String("size", "0"), out var size) ? size : 0,
-            }).ToList(),
+            Items = json.Objects("items").Select(i => LeftoverJson.Read(i, name)).ToList(),
         };
     }
 }
