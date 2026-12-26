@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="Rules\rogue-rules.json" LogicalName="rogue-rules.json" />
+    <InternalsVisibleTo Include="PureUninstaller.Tests" />
+  </ItemGroup>
+</Project>

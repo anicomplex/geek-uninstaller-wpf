@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/PureUninstaller.Core/PureUninstaller.Core.csproj" />
+    <Project Path="src/PureUninstaller/PureUninstaller.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/PureUninstaller.Tests/PureUninstaller.Tests.csproj" />
+  </Folder>
+</Solution>

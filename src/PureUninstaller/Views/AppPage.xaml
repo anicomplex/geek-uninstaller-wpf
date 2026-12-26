@@ -1,0 +1,99 @@
+<UserControl x:Class="PureUninstaller.Views.AppPage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ContextMenu x:Key="RowMenu" Opened="OnMenuOpened">
+            <MenuItem Header="卸载(_U)…" InputGestureText="Enter" Click="OnUninstall"/>
+            <MenuItem x:Name="MenuForce" Header="强制删除(_F)…" Click="OnForceRemove" Tag="Desktop"/>
+            <MenuItem Header="修改安装(_M)…" Click="OnModify" Tag="Modify"/>
+            <MenuItem Header="仅从列表移除条目(_R)…" Click="OnRemoveEntry" Tag="Desktop"/>
+            <Separator/>
+            <MenuItem Header="打开安装目录(_O)" Click="OnOpenFolder" Tag="Folder"/>
+            <MenuItem Header="在注册表编辑器中查看(_G)" Click="OnOpenRegistry" Tag="Desktop"/>
+            <MenuItem Header="访问官网(_W)" Click="OnOpenWebsite" Tag="Website"/>
+            <MenuItem Header="上网搜索这个程序(_S)" Click="OnSearchWeb"/>
+        </ContextMenu>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+        <DockPanel Margin="0,0,0,12">
+            <Button x:Name="ExportButton" DockPanel.Dock="Right" Margin="8,0,0,0" Content="导出清单" Click="OnExport"/>
+            <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="刷新" Click="OnRefresh" ToolTip="F5"/>
+            <Grid Width="340" HorizontalAlignment="Left">
+                <TextBox x:Name="SearchBox" Height="34" Padding="32,0,8,0" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=120}" AutomationProperties.Name="搜索程序"/>
+                <Path Style="{StaticResource Icon}" Width="15" Height="15" HorizontalAlignment="Left" Margin="11,0,0,0" Data="{StaticResource IconSearch}" Stroke="{DynamicResource TextMuted}" IsHitTestVisible="False"/>
+                <TextBlock Text="搜索名称或厂商" Margin="35,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" IsHitTestVisible="False"
+                           Visibility="{Binding Text, ElementName=SearchBox, Converter={StaticResource NotEmptyVis}, ConverterParameter=Invert}"/>
+            </Grid>
+        </DockPanel>
+
+        <Border Grid.Row="1" Style="{StaticResource ListFrame}"><ListView x:Name="List" ItemsSource="{Binding View}" SelectionMode="Extended"
+                  GridViewColumnHeader.Click="OnHeaderClick" SizeChanged="OnListSizeChanged" PreviewKeyDown="OnListKeyDown">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
+                    <Setter Property="ContextMenu" Value="{StaticResource RowMenu}"/>
+                    <EventSetter Event="MouseDoubleClick" Handler="OnRowDoubleClick"/>
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.View>
+                <GridView AllowsColumnReorder="False">
+                    <GridViewColumn Width="42">
+                        <GridViewColumn.Header>
+                            <GridViewColumnHeader HorizontalContentAlignment="Center">
+                                <CheckBox x:Name="CheckAll" IsChecked="{Binding DataContext.AllChecked, ElementName=List, Mode=OneWay}" Click="OnCheckAll" ToolTip="全选当前列表"/>
+                            </GridViewColumnHeader>
+                        </GridViewColumn.Header>
+                        <GridViewColumn.CellTemplate><DataTemplate>
+                            <Border Background="Transparent" Width="30" Height="30" PreviewMouseDown="OnCheckCellMouseDown">
+                                <CheckBox IsChecked="{Binding IsChecked}" HorizontalAlignment="Center" VerticalAlignment="Center" Focusable="False" AutomationProperties.Name="{Binding Name}"/>
+                            </Border>
+                        </DataTemplate></GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Width="320">
+                        <GridViewColumn.Header><GridViewColumnHeader Tag="Name" Content="名称"/></GridViewColumn.Header>
+                        <GridViewColumn.CellTemplate><DataTemplate>
+                            <DockPanel>
+                                <Grid Width="22" Height="22" Margin="0,0,10,0">
+                                    <Border CornerRadius="4" Background="{DynamicResource AccentSoft}" Visibility="{Binding Icon, Converter={StaticResource NotEmptyVis}, ConverterParameter=Invert}">
+                                        <TextBlock Text="{Binding Initial}" FontSize="11" Foreground="{DynamicResource Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Image Source="{Binding Icon}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Grid>
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
+                            </DockPanel>
+                        </DataTemplate></GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Width="170">
+                        <GridViewColumn.Header><GridViewColumnHeader Tag="Publisher" Content="厂商"/></GridViewColumn.Header>
+                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Publisher}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/></DataTemplate></GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Width="110">
+                        <GridViewColumn.Header><GridViewColumnHeader Tag="Version" Content="版本"/></GridViewColumn.Header>
+                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Version}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/></DataTemplate></GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Width="80">
+                        <GridViewColumn.Header><GridViewColumnHeader Tag="SizeBytes" Content="大小"/></GridViewColumn.Header>
+                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding SizeText}"/></DataTemplate></GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Width="96">
+                        <GridViewColumn.Header><GridViewColumnHeader Tag="InstallDate" Content="安装日期"/></GridViewColumn.Header>
+                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding DateText}" Style="{StaticResource Muted}"/></DataTemplate></GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                </GridView>
+            </ListView.View>
+        </ListView></Border>
+        <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
+            <TextBlock Text="正在读取程序列表…" Style="{StaticResource Muted}" Visibility="{Binding IsLoading, Converter={StaticResource BoolVis}}"/>
+            <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}"/>
+            <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" Visibility="{Binding Error, Converter={StaticResource NotEmptyVis}}"/>
+        </StackPanel>
+
+        <DockPanel Grid.Row="2" Margin="0,12,0,0" Height="36">
+            <Button x:Name="BatchButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Click="OnBatchUninstall" IsEnabled="{Binding CheckedCount, Converter={x:Static v:AppPage.Positive}}"
+                    xmlns:v="clr-namespace:PureUninstaller.Views">
+                <TextBlock Text="{Binding BatchText}"/>
+            </Button>
+            <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Margin="0,0,8,0" Content="取消选择" Click="OnClearChecks" Visibility="{Binding CheckedCount, Converter={StaticResource NotEmptyVis}}"/>
+            <TextBlock Text="{Binding Summary}" VerticalAlignment="Center"/>
+        </DockPanel>
+    </Grid>
+</UserControl>
