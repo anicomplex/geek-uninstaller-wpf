@@ -36,7 +36,7 @@ public partial class App : Application
         MainWindow = new MainWindow();
         MainWindow.Show();
         var days = Settings.BackupDays;
-        Task.Run(() => AppBackupStore.Default.Purge(days, DateTime.Now));
+        Task.Run(() => RecoveryCenter.Default.Purge(AppBackupStore.Default, days, DateTime.Now));
     }
 
     private static void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)

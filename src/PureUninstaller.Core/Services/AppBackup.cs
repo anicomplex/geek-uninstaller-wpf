@@ -18,6 +18,8 @@ public sealed record SavedApp
     public string Name { get; init; } = "";
     public string AppVersion { get; init; } = "";
     public DateTime Time { get; init; }
+    /// <summary>这次卸载连同残留处理全部结束的时间，用来认出属于它的清理记录。</summary>
+    public DateTime Settled { get; init; }
     /// <summary>卸载条目。它还在，说明软件还装着。</summary>
     public RegistryKeyRef? Entry { get; init; }
     /// <summary>存有文件的磁盘。文件和软件放在同一个磁盘，这样建硬链接就行，不用复制。</summary>
@@ -46,6 +48,8 @@ public sealed record SavedApp
 public sealed record AppRestoreResult(int Files, int Kept, IReadOnlyList<string> Failed, bool NeedsRestart)
 {
     public bool Ok => Failed.Count == 0;
+    /// <summary>卸载后另外清理掉、现在已经找不回的残留。</summary>
+    public IReadOnlyList<string> Lost { get; init; } = [];
 }
 
 /// <summary>
@@ -314,7 +318,7 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
 
             _saved = new SavedApp
             {
-                Folder = Folder, Name = _app.Name, AppVersion = _app.Version, Time = DateTime.Now, Entry = _app.RegistryKey, Drives = _drives.OrderBy(d => d).ToList(),
+                Folder = Folder, Name = _app.Name, AppVersion = _app.Version, Time = DateTime.Now, Settled = DateTime.Now, Entry = _app.RegistryKey, Drives = _drives.OrderBy(d => d).ToList(),
                 Partial = _app.RegistryKey?.Exists() == true, Tasks = tasks, Changed = changed, Permissions = _permissions, Packages = packages,
                 Attributes = _attributes.Where(a => _stored.Contains(a.Key) || Directory.Exists(Long(Stored(a.Key)))).Select(a => (a.Key, a.Value)).ToList(), Missing = missing, FileCount = _stored.Count,
                 SizeBytes = _stored.Sum(f => new FileInfo(Long(Stored(f))) is { Exists: true } info ? info.Length : 0), KeyCount = removed.Count,
@@ -338,7 +342,7 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
                 Discard();
                 return false;
             }
-            if (_saved.Partial && _app.RegistryKey?.Exists() != true) _store.Write(_saved = _saved with { Partial = false });
+            _store.Write(_saved = _saved with { Partial = _saved.Partial && _app.RegistryKey?.Exists() == true, Settled = DateTime.Now });
             foreach (var group in _linked.Where(f => _stored.Contains(f) && File.Exists(Long(f))).GroupBy(f => f[..1]).ToList())
             {
                 if (new DriveInfo(group.Key).AvailableFreeSpace < group.Sum(f => new FileInfo(Long(f)).Length) + Reserve) continue;
@@ -633,7 +637,7 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
 
     private void Write(SavedApp a) => File.WriteAllText(Path.Combine(a.Folder, Manifest), JsonText.Write(new (string, object?)[]
     {
-        ("name", a.Name), ("version", a.AppVersion), ("time", a.Time.ToString("o", CultureInfo.InvariantCulture)),
+        ("name", a.Name), ("version", a.AppVersion), ("time", a.Time.ToString("o", CultureInfo.InvariantCulture)), ("settled", a.Settled.ToString("o", CultureInfo.InvariantCulture)),
         ("hive", a.Entry?.HiveShortName ?? ""), ("key", a.Entry?.Path ?? ""),
         ("drives", a.Drives), ("tasks", a.Tasks), ("missing", a.Missing),
         ("files", a.FileCount.ToString(CultureInfo.InvariantCulture)), ("size", a.SizeBytes.ToString(CultureInfo.InvariantCulture)), ("keys", a.KeyCount.ToString(CultureInfo.InvariantCulture)),
@@ -657,10 +661,12 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
             _ => null,
         };
         static long Number(JsonObject j, string name) => long.TryParse(j.String(name, "0"), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
+        static DateTime? When(JsonObject j, string name) => DateTime.TryParse(j.String(name, ""), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var t) ? t : null;
+        var time = When(json, "time") ?? Directory.GetCreationTime(folder);
         return new SavedApp
         {
             Folder = folder, Name = json.String("name", ""), AppVersion = json.String("version", ""),
-            Time = DateTime.TryParse(json.String("time", ""), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var time) ? time : Directory.GetCreationTime(folder),
+            Time = time, Settled = When(json, "settled") ?? time,
             Entry = Key(json), Drives = json.Strings("drives").Where(d => d.Length == 1 && Compat.IsAsciiLetter(d[0])).ToList(), Tasks = json.Strings("tasks").ToList(), Missing = json.Strings("missing").ToList(),
             FileCount = (int)Number(json, "files"), SizeBytes = Number(json, "size"), KeyCount = (int)Number(json, "keys"),
             HasService = json.Bool("service", false), Restored = json.Bool("restored", false), Partial = json.Bool("partial", false),

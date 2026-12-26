@@ -189,6 +189,55 @@ public class AppBackupTests
         Assert.Empty(store.Load());
     }
 
+    /// <summary>批量卸载两个软件：各显示一行，后来手动清理的残留跟着软件一起还原，删除一个不影响另一个。</summary>
+    [Fact]
+    public async Task One_uninstall_is_one_entry_and_brings_back_later_cleanup()
+    {
+        using var box = new Sandbox();
+        var store = Store(box);
+        var center = new RecoveryCenter(box.Layout, box.Guard, Path.Combine(box.Root, "Backup"), new RecycleBin(() => []));
+        var jobs = new List<UninstallJob>();
+        var data = new List<RegistryKeyRef>();
+        foreach (var id in new[] { box.Id + "One", box.Id + "Two" })
+        {
+            var dir = Path.Combine(box.Layout.ProgramFiles, id);
+            box.MakeFile(Path.Combine(dir, "unins000.exe"), "un");
+            box.MakeFile(Path.Combine(dir, id + ".exe"), id);
+            data.Add(box.MakeKey(id, ("设置", id)));
+            jobs.Add(new UninstallJob { App = box.MakeApp(id, dir, uninstall: $"\"{Path.Combine(dir, "unins000.exe")}\"") });
+        }
+        var index = 0;
+        await Engine(box, store, new Uninstaller(() => Registry.CurrentUser.DeleteSubKeyTree(jobs[index++].App!.RegistryKey!.Path))).RunAsync(jobs, Full, default);
+        Assert.All(jobs, j => Assert.Equal(JobStatus.Succeeded, j.Status));
+
+        // 归属不确定、由用户在卸载后勾选清理的残留，完整备份里没有。
+        var loose = box.MakeKey(box.Id + "Loose", ("", "x"));
+        box.Remover().Remove([new() { Kind = LeftoverKind.RegistryKey, Path = loose.ToString(), Key = loose, AppName = jobs[0].App!.Name }]);
+        Assert.False(loose.Exists(), "没有清理掉");
+        jobs.ForEach(j => Assert.True(j.Backup!.Settle()));
+        // 之后又清理了同名软件的残留，与这份备份无关。
+        await Task.Delay(30);
+        var later = box.MakeKey(box.Id + "Later", ("v", "x"));
+        box.Remover().Remove([new() { Kind = LeftoverKind.RegistryKey, Path = later.ToString(), Key = later, AppName = jobs[0].App!.Name }]);
+
+        List<RecoveryEntry> Entries() => RecoveryCenter.Combine(center.Load(), store.Load());
+        RecoveryEntry Of(int job) => Entries().Single(e => e.Saved?.Name == jobs[job].App!.Name);
+        Assert.Equal(3, center.Load().Count);
+        Assert.Equal(3, Entries().Count);
+        Assert.Equal(later.ToString(), Assert.Single(Entries().Single(e => e.Session is not null).Session!.Items).Item.Path);
+
+        center.Delete(store, Of(1));
+        Assert.Equal(2, Entries().Count);
+        var result = center.RestoreApp(store, Of(0));
+        Assert.True(result.Ok && result.Lost.Count == 0, string.Join("\n", result.Failed.Concat(result.Lost)));
+        Assert.True(loose.Exists() && data[0].Exists() && jobs[0].App!.RegistryKey!.Exists());
+        Assert.False(data[1].Exists(), "另一个软件不该回来");
+
+        // 备份到期后，合并在里面的记录不能又单独冒出来。
+        Assert.Equal(1, center.Purge(store, 30, DateTime.Now.AddDays(31)));
+        Assert.Null(Assert.Single(Entries()).Saved);
+    }
+
     [Fact]
     public void Path_gets_back_only_the_missing_folder()
     {

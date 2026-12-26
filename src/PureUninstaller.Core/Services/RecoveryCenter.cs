@@ -63,6 +63,13 @@ public sealed record RecoverySession
     }
 }
 
+/// <summary>恢复中心里的一行：一份完整备份连同那次卸载清理掉的残留，或者单独的一条清理记录。</summary>
+public sealed record RecoveryEntry(RecoverySession? Session, SavedApp? Saved)
+{
+    /// <summary>完整备份所属的那次卸载里，净卸另外清理掉的残留。</summary>
+    public IReadOnlyList<(RecoverySession Session, RemovedItem Item)> Cleaned { get; init; } = [];
+}
+
 public enum RestoreState { Available, Restored, Unavailable }
 
 public sealed record RestoreResult(RemovedItem Item, bool Ok, string Message);
@@ -84,6 +91,93 @@ public sealed class RecoveryCenter(SystemLayout layout, SafetyGuard guard, strin
             catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException) { Log.Warn($"恢复清单无法读取：{folder.Name}：{e.Message}"); }
         }
         return sessions.OrderByDescending(s => s.Time).ToList();
+    }
+
+    /// <summary>同一次卸载的完整备份和清理记录合成一行，免得看上去像备份了两份。</summary>
+    public static List<RecoveryEntry> Combine(IEnumerable<RecoverySession> sessions, IReadOnlyList<SavedApp> backups)
+    {
+        SavedApp? Owner(RemovedItem i) => backups.Where(b => b.Name == i.Item.AppName && i.BeganUtc >= Started(b).ToUniversalTime() && i.BeganUtc <= b.Settled.ToUniversalTime())
+            .OrderByDescending(Started).FirstOrDefault();
+        var alone = new List<RecoveryEntry>();
+        var owned = new List<(SavedApp Saved, RecoverySession Session, RemovedItem Item)>();
+        foreach (var session in sessions)
+        {
+            var owners = session.Items.Select(i => (Saved: Owner(i), Item: i)).ToList();
+            // 只要有一项不属于任何完整备份，就仍然单独列出，否则那一项会找不到。
+            if (owners.Count == 0 || owners.Any(o => o.Saved is null)) alone.Add(new(session, null));
+            else owned.AddRange(owners.Select(o => (o.Saved!, session, o.Item)));
+        }
+        return backups.Select(b => new RecoveryEntry(null, b) { Cleaned = owned.Where(o => ReferenceEquals(o.Saved, b)).Select(o => (o.Session, o.Item)).ToList() })
+            .Concat(alone).OrderByDescending(e => e.Saved?.Time ?? e.Session!.Time).ToList();
+    }
+
+    /// <summary>备份文件夹以开始备份的时间命名。</summary>
+    private static DateTime Started(SavedApp app) =>
+        DateTime.TryParseExact(app.Id, "yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : app.Time;
+
+    /// <summary>还原完整备份，再把备份里没有、卸载后另外清理掉的残留放回去。</summary>
+    public AppRestoreResult RestoreApp(AppBackupStore store, RecoveryEntry entry)
+    {
+        var result = store.Restore(entry.Saved!);
+        if (!result.Ok) return result;
+        var lost = new List<string>();
+        foreach (var group in entry.Cleaned.GroupBy(c => c.Session))
+        {
+            var items = group.Select(c => c.Item).ToHashSet();
+            var states = Inspect(group.Key).Where(i => items.Contains(i.Item) && i.State != RestoreState.Restored).ToList();
+            lost.AddRange(states.Where(i => i.State == RestoreState.Unavailable && !IsPresent(i.Item.Item)).Select(i => $"{i.Item.Item.Path}：{i.Note}"));
+            var available = states.Where(i => i.State == RestoreState.Available).Select(i => i.Item).ToList();
+            if (available.Count > 0) lost.AddRange(Restore(group.Key, available).Results.Where(r => !r.Ok).Select(r => $"{r.Item.Item.Path}：{r.Message}"));
+        }
+        return result with { Lost = lost };
+    }
+
+    private bool IsPresent(LeftoverItem item)
+    {
+        switch (item.Kind)
+        {
+            case LeftoverKind.Folder or LeftoverKind.File or LeftoverKind.ShortcutArguments: return File.Exists(item.Path) || Directory.Exists(item.Path);
+            case LeftoverKind.RegistryKey: return item.Key?.Exists() == true;
+            case LeftoverKind.RegistryValue: using (var key = item.Key?.Open()) return key?.GetValue(item.ValueName) is not null;
+            case LeftoverKind.Service: return LeftoverRemover.IsServiceName(item.Path) && LeftoverRemover.ServiceKey(item.Path).Exists();
+            case LeftoverKind.ScheduledTask: return LeftoverRemover.TaskFile(layout, item.Path) is { } task && File.Exists(task);
+            default: return false;
+        }
+    }
+
+    /// <summary>删除一行，连同合并在里面的清理记录。</summary>
+    public void Delete(AppBackupStore store, RecoveryEntry entry)
+    {
+        if (entry.Saved is null) { Delete(entry.Session!); return; }
+        store.Delete(entry.Saved);
+        Forget(entry);
+    }
+
+    /// <summary>删除过期的完整备份和合并在里面的清理记录。单独的清理记录不会自动删除。</summary>
+    public int Purge(AppBackupStore store, int days, DateTime now)
+    {
+        var before = days > 0 ? Combine(Load(), store.Load()).Where(e => e.Cleaned.Count > 0).ToList() : [];
+        var count = store.Purge(days, now);
+        foreach (var entry in before.Where(e => !Directory.Exists(e.Saved!.Folder)))
+        {
+            try { Forget(entry); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Warn($"过期的清理记录没有删除：{e.Message}"); }
+        }
+        return count;
+    }
+
+    private void Forget(RecoveryEntry entry)
+    {
+        // 批量卸载时一条记录里有好几个软件，只去掉属于这一个的。重新读取，免得写回旧内容。
+        foreach (var id in entry.Cleaned.Select(c => c.Session.Id).Distinct())
+        {
+            if (Load().FirstOrDefault(s => s.Id == id) is not { } session) continue;
+            var mine = entry.Cleaned.Where(c => c.Session.Id == id).Select(c => (c.Item.Item.Identity, c.Item.BeganUtc)).ToHashSet();
+            var rest = session.Items.Where(i => !mine.Contains((i.Item.Identity, i.BeganUtc))).ToList();
+            if (rest.Count == 0) { Delete(session); continue; }
+            (session with { Items = rest }).Save();
+            foreach (var file in session.Items.Except(rest).Select(i => BackupFile(session, i)).OfType<string>().Where(File.Exists)) File.Delete(file);
+        }
     }
 
     /// <summary>检查每一项现在能不能还原，不能时给出原因。</summary>
@@ -234,7 +328,7 @@ public sealed class RecoveryCenter(SystemLayout layout, SafetyGuard guard, strin
         return problems;
     }
 
-    /// <summary>删除一条备份。回收站里的文件不受影响。</summary>
+    /// <summary>删除一条清理记录。回收站里的文件不受影响。</summary>
     public void Delete(RecoverySession session)
     {
         if (!PathUtil.Same(Path.GetDirectoryName(session.Folder)!, root)) throw new InvalidOperationException("不是备份目录");

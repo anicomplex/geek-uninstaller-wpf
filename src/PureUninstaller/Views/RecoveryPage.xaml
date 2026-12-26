@@ -4,7 +4,7 @@
         <StackPanel Margin="0,0,0,14">
             <TextBlock Text="恢复中心" Style="{StaticResource Title}"/>
             <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="20" Style="{StaticResource Muted}"
-                       Text="标有“完整备份”的可以把软件整个还原。其他记录只包含净卸清理的残留，软件自带的卸载程序删掉的部分不在里面，需要重新安装；清空回收站后，残留文件也不能还原。"/>
+                       Text="“完整备份”可以把软件整个还原，只有卸载时勾选了才会有。“清理记录”不是软件备份，是净卸清理残留时留下的，方便误删后找回那几项；其中的文件放在回收站，清空后就不能还原。"/>
         </StackPanel>
         <Border Grid.Row="1" Style="{StaticResource ListFrame}"><ListView ItemsSource="{Binding Sessions}" ItemContainerStyle="{StaticResource CardItem}">
             <ListView.ItemTemplate><DataTemplate>
@@ -14,12 +14,13 @@
                         <Button Style="{StaticResource Link}" Content="撤销还原" Click="OnUndo" ToolTip="把还原回来的内容重新清理掉" Visibility="{Binding CanUndo, Converter={StaticResource BoolVis}}"/>
                         <Button Style="{StaticResource Link}" Content="查看并还原" Click="OnView" Visibility="{Binding CanView, Converter={StaticResource BoolVis}}"/>
                         <Button Style="{StaticResource Link}" Content="打开文件夹" Click="OnOpen"/>
-                        <Button Style="{StaticResource Link}" Content="删除备份" Click="OnDelete" ToolTip="删除后就不能再还原"/>
+                        <Button Style="{StaticResource Link}" Content="{Binding DeleteText}" Click="OnDelete" ToolTip="删除后就不能再还原"/>
                     </StackPanel>
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
                             <TextBlock Text="完整备份" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Accent}" Visibility="{Binding IsFull, Converter={StaticResource BoolVis}}"/>
+                            <TextBlock Text="清理记录" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Visibility="{Binding IsRecord, Converter={StaticResource BoolVis}}"/>
                             <TextBlock Text="{Binding Time}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
                         </StackPanel>
                         <TextBlock Text="{Binding Summary}" Margin="0,4,0,0" FontSize="12" TextWrapping="Wrap" Style="{StaticResource Muted}"/>

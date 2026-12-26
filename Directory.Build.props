@@ -9,7 +9,7 @@
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <GenerateResourceUsePreserializedResources>false</GenerateResourceUsePreserializedResources>
-    <Version>1.5.0</Version>
+    <Version>1.5.1</Version>
     <Product>净卸 PureUninstaller</Product>
     <NeutralLanguage>zh-CN</NeutralLanguage>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>

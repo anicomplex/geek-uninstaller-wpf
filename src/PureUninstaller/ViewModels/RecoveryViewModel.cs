@@ -5,14 +5,17 @@ using PureUninstaller.Infrastructure;
 
 namespace PureUninstaller.ViewModels;
 
-/// <summary>恢复中心里的一行：一份完整备份，或一次残留清理。</summary>
-public sealed class SessionViewModel(RecoverySession? session, int available, SavedApp? saved = null)
+/// <summary>恢复中心里的一行：一份完整备份，或一条清理记录。</summary>
+public sealed class SessionViewModel(RecoveryEntry entry, int available)
 {
-    public RecoverySession? Session { get; } = session;
-    public SavedApp? Saved { get; } = saved;
+    public RecoveryEntry Entry { get; } = entry;
+    public RecoverySession? Session => Entry.Session;
+    public SavedApp? Saved => Entry.Saved;
     public string Folder => Saved?.Folder ?? Session!.Folder;
     public DateTime When => Saved?.Time ?? Session!.Time;
     public bool IsFull => Saved is not null;
+    public bool IsRecord => Saved is null;
+    public string DeleteText => IsFull ? "删除备份" : "删除记录";
     public bool CanRestoreApp => Saved is { Restored: false };
     public bool CanUndo => Session is not null && RecoveryCenter.Restorations(Session).Count > 0;
     public string Title
@@ -21,7 +24,7 @@ public sealed class SessionViewModel(RecoverySession? session, int available, Sa
         {
             if (Saved is not null) return Saved.AppVersion.Length > 0 && !Saved.Name.Contains(Saved.AppVersion) ? $"{Saved.Name} {Saved.AppVersion}" : Saved.Name;
             var names = Session!.Items.Select(i => i.Item.AppName).Where(n => n.Length > 0).Distinct().ToList();
-            return names.Count == 0 ? Session.IsLegacy ? "旧版本的备份" : "未命名的操作" : string.Join("、", names.Take(3)) + (names.Count > 3 ? $" 等 {names.Count} 个程序" : "");
+            return names.Count == 0 ? Session.IsLegacy ? "旧版本的记录" : "未命名的操作" : string.Join("、", names.Take(3)) + (names.Count > 3 ? $" 等 {names.Count} 个程序" : "");
         }
     }
     public string Time => When.ToString("yyyy-MM-dd HH:mm");
@@ -62,8 +65,8 @@ public sealed class RecoveryViewModel : ObservableObject
         var sessions = await Task.Run(() =>
         {
             var recycled = RecycleBin.Current.Items();
-            return RecoveryCenter.Default.Load().Select(s => new SessionViewModel(s, RecoveryCenter.Default.Inspect(s, recycled).Count(i => i.State == RestoreState.Available)))
-                .Concat(AppBackupStore.Default.Load().Select(a => new SessionViewModel(null, 0, a))).OrderByDescending(s => s.When).ToList();
+            return RecoveryCenter.Combine(RecoveryCenter.Default.Load(), AppBackupStore.Default.Load())
+                .Select(e => new SessionViewModel(e, e.Session is { } s ? RecoveryCenter.Default.Inspect(s, recycled).Count(i => i.State == RestoreState.Available) : 0)).ToList();
         });
         Sessions.Clear();
         sessions.ForEach(Sessions.Add);
