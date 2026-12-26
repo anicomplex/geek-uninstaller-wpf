@@ -192,7 +192,10 @@ public class RealWindowsTests
             var result = store.Restore(saved);
             Assert.True(result.Ok, string.Join("\n", result.Failed));
 
-            Assert.Equal(before, Snapshot());
+            var after = Snapshot();
+            var different = before.Keys.Union(after.Keys).Select(f => (File: f, Old: before.TryGetValue(f, out var o) ? o : "没有", New: after.TryGetValue(f, out var n) ? n : "没有"))
+                .Where(d => d.Old != d.New).Select(d => $"{d.File}\n  原来 {d.Old}\n  现在 {d.New}").ToList();
+            Assert.True(different.Count == 0, $"{different.Count} 个文件不同：\n" + string.Join("\n", different.Take(6)));
             Assert.Equal(path, MachinePath());
             Assert.Equal(packages, ExternalPackages.List().Where(p => PathUtil.SameOrInside(p.Folder, folder)));
             Assert.Equal(app.Version, Find()?.Version);

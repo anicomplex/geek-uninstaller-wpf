@@ -55,6 +55,10 @@ public sealed class RegistryTree
         @"HKCU\SOFTWARE\Microsoft\Windows\Shell", @"HKCU\SOFTWARE\Microsoft\SystemCertificates", @"HKCU\SOFTWARE\Classes\Local Settings",
         // 应用包的登记由系统在注册应用包时写入，见 ExternalPackages。
         @"HKLM\SOFTWARE\Classes\PackagedCom", @"HKCU\SOFTWARE\Classes\PackagedCom", @"HKCU\SOFTWARE\Classes\ActivatableClasses",
+        @"HKLM\SOFTWARE\Microsoft\SecurityManager", @"HKLM\SOFTWARE\WOW6432Node\Microsoft\SecurityManager",
+        @"HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\RestrictedServices",
+        @"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\PushNotifications", @"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\AppHost",
+        @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Notifications", @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\UFH",
         @"HKLM\SOFTWARE\WOW6432Node\Classes", @"HKLM\SOFTWARE\WOW6432Node\WOW6432Node",
     }, StringComparer.OrdinalIgnoreCase);
 
