@@ -18,6 +18,7 @@ public partial class MainWindow : Window
         Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height));
         DesktopPage.DataContext = new AppListViewModel(AppKind.Desktop, RegistryAppProvider.GetApps);
         StorePage.DataContext = new AppListViewModel(AppKind.Store, StoreAppProvider.GetApps);
+        NavArea.SizeChanged += (_, _) => MovePill(false);
         NavDesktop.IsChecked = true;
         FileDrop.Enable(this, OnFileDropped);
     }
@@ -53,12 +54,23 @@ public partial class MainWindow : Window
             && !MessageWindow.Confirm(this, "安装监控还没有结束", "现在退出就不会生成这次安装的记录。", "退出", cancel: "返回")) e.Cancel = true;
     }
 
+    private FrameworkElement? _nav;
+
+    /// <summary>把选中底色移到当前导航项。窗口大小变化时底部的导航项会移动，要跟着走。</summary>
+    private void MovePill(bool animate)
+    {
+        if (_nav is { ActualHeight: > 0 }) Motion.MoveY(NavPill, _nav.TranslatePoint(default, NavArea).Y, animate);
+    }
+
     private void OnNavigate(object sender, RoutedEventArgs e)
     {
-        (UIElement Page, object Nav)[] pages = [(DesktopPage, NavDesktop), (StorePage, NavStore), (RoguePageView, NavRogue),
+        (FrameworkElement Page, object Nav)[] pages = [(DesktopPage, NavDesktop), (StorePage, NavStore), (RoguePageView, NavRogue),
             (StartupPageView, NavStartup), (ForcePageView, NavForce), (MonitorPageView, NavMonitor), (RecoveryPageView, NavRecovery),
             (ReportPageView, NavReport), (SettingsPageView, NavSettings)];
         foreach (var (page, nav) in pages) page.Visibility = nav == sender ? Visibility.Visible : Visibility.Collapsed;
+        Motion.Enter(pages.First(p => p.Nav == sender).Page);
+        _nav = (FrameworkElement)sender;
+        MovePill(IsLoaded);
         if (sender == NavDesktop) DesktopPage.EnsureLoaded();
         else if (sender == NavStore) StorePage.EnsureLoaded();
         else if (sender == NavRogue) RoguePageView.EnsureScanned();

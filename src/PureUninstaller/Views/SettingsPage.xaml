@@ -58,6 +58,8 @@
             <TextBlock x:Name="ThemeHint" Style="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
             <CheckBox x:Name="Mica" Content="云母背景（Mica）" Margin="0,14,0,0" Click="OnMica"/>
             <TextBlock x:Name="MicaNote" Style="{StaticResource Sub}"/>
+            <CheckBox x:Name="MotionBox" Content="动态效果" Click="OnMotion"/>
+            <TextBlock x:Name="MotionNote" Style="{StaticResource Sub}"/>
             <TextBlock Text="安全" Style="{StaticResource H}"/>
             <CheckBox x:Name="Recycle" Content="删除的文件移入回收站" Click="OnChanged"/>
             <TextBlock Style="{StaticResource Sub}" Text="关闭后直接永久删除，立即释放空间。被占用、需要重启才能删除的文件始终是永久删除。"/>

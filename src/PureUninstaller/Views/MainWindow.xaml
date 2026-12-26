@@ -4,7 +4,9 @@
         Width="1080" Height="700" MinWidth="820" MinHeight="480" WindowStartupLocation="CenterScreen">
     <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="188"/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <DockPanel Margin="12,16,4,12">
+        <Grid x:Name="NavArea" Margin="12,16,4,12">
+        <Border x:Name="NavPill" Height="40" VerticalAlignment="Top" CornerRadius="6" Background="{DynamicResource Selected}"/>
+        <DockPanel>
             <RadioButton x:Name="NavSettings" DockPanel.Dock="Bottom" Style="{StaticResource Nav}" Checked="OnNavigate">
                 <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconSettings}"/><TextBlock Margin="12,0,0,0" Text="设置"/></StackPanel>
             </RadioButton>
@@ -35,6 +37,7 @@
                 </RadioButton>
             </StackPanel>
         </DockPanel>
+        </Grid>
         <Grid Grid.Column="1" Margin="12,16,16,14">
             <v:AppPage x:Name="DesktopPage" Visibility="Collapsed"/>
             <v:AppPage x:Name="StorePage" Visibility="Collapsed"/>

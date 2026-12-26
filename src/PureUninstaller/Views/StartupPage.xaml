@@ -35,6 +35,9 @@
                 </DockPanel>
             </DataTemplate></ListView.ItemTemplate>
         </ListView></Border>
-        <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding EmptyText}" Style="{StaticResource Muted}"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Path Style="{StaticResource Spinner}" Visibility="{Binding IsFirstLoad, Converter={StaticResource BoolVis}}"/>
+            <TextBlock Text="{Binding EmptyText}" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
+        </StackPanel>
     </Grid>
 </UserControl>

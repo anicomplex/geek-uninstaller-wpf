@@ -65,6 +65,7 @@ public partial class ProgressWindow : Window
         LogPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         LogToggle.Content = show ? "隐藏日志" : "显示日志";
         LogScroll.ScrollToEnd();
+        if (show) Motion.Enter(LogPanel);
     }
 
     private void OnOpenBackup(object sender, RoutedEventArgs e)

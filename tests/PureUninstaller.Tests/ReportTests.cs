@@ -50,7 +50,9 @@ public class ReportTests
     {
         using var box = new Sandbox();
         var file = Path.Combine(box.Root, "s.json");
-        new AppSettings { LightTheme = "oat", DarkTheme = "ink" }.Save(file);
+        new AppSettings { LightTheme = "oat", DarkTheme = "ink", UseMotion = false }.Save(file);
         Assert.Equal(("oat", "ink"), (AppSettings.Load(file).LightTheme, AppSettings.Load(file).DarkTheme));
+        Assert.False(AppSettings.Load(file).UseMotion);
+        Assert.True(AppSettings.Load(file + ".missing").UseMotion);
     }
 }

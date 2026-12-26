@@ -16,6 +16,7 @@
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="生成记录" Click="OnFinish" IsEnabled="{Binding CanFinish}" Margin="8,0,0,0" VerticalAlignment="Center"/>
                 <Button DockPanel.Dock="Right" Content="取消监控" Click="OnCancel" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                <Path Style="{StaticResource Spinner}" Margin="0,0,14,0"/>
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding Headline}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                     <TextBlock Text="{Binding Status}" Margin="0,4,0,0" TextWrapping="Wrap"/>

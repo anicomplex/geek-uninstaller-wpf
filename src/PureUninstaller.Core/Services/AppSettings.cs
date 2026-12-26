@@ -8,6 +8,8 @@ public sealed class AppSettings
     public string LightTheme { get; set; } = ThemeCatalog.DefaultLight;
     public string DarkTheme { get; set; } = ThemeCatalog.DefaultDark;
     public bool UseMica { get; set; } = true;
+    /// <summary>界面动效。Windows 关闭动画效果时始终不播放。</summary>
+    public bool UseMotion { get; set; } = true;
     public bool UseRecycleBin { get; set; } = true;
     public bool CreateRestorePoint { get; set; } = true;
     public bool SilentBatch { get; set; } = true;
@@ -27,6 +29,7 @@ public sealed class AppSettings
                 LightTheme = json.String(nameof(LightTheme), ThemeCatalog.DefaultLight),
                 DarkTheme = json.String(nameof(DarkTheme), ThemeCatalog.DefaultDark),
                 UseMica = json.Bool(nameof(UseMica), true),
+                UseMotion = json.Bool(nameof(UseMotion), true),
                 UseRecycleBin = json.Bool(nameof(UseRecycleBin), true),
                 CreateRestorePoint = json.Bool(nameof(CreateRestorePoint), true),
                 SilentBatch = json.Bool(nameof(SilentBatch), true),
@@ -52,6 +55,7 @@ public sealed class AppSettings
                 (nameof(LightTheme), LightTheme),
                 (nameof(DarkTheme), DarkTheme),
                 (nameof(UseMica), UseMica),
+                (nameof(UseMotion), UseMotion),
                 (nameof(UseRecycleBin), UseRecycleBin),
                 (nameof(CreateRestorePoint), CreateRestorePoint),
                 (nameof(SilentBatch), SilentBatch),

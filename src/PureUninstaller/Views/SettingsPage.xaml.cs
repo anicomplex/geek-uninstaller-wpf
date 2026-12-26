@@ -21,6 +21,9 @@ public partial class SettingsPage : UserControl
     {
         var s = App.Settings;
         RefreshThemes();
+        MotionBox.IsEnabled = Motion.SystemAllows;
+        MotionBox.IsChecked = Motion.Enabled;
+        MotionNote.Text = Motion.SystemAllows ? "切换页面、开关和主题时使用过渡动画。" : "Windows 的“动画效果”已关闭，这里也不会播放。";
         Recycle.IsChecked = s.UseRecycleBin;
         Restore.IsChecked = s.CreateRestorePoint;
         Silent.IsChecked = s.SilentBatch;
@@ -75,6 +78,12 @@ public partial class SettingsPage : UserControl
         ApplyTheme();
     }
 
+    private void OnMotion(object sender, RoutedEventArgs e)
+    {
+        App.Settings.UseMotion = MotionBox.IsChecked == true;
+        App.SaveSettings();
+    }
+
     private void OnPalette(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not Swatch { Palette: var palette }) return;
@@ -88,8 +97,11 @@ public partial class SettingsPage : UserControl
     private void ApplyTheme()
     {
         App.SaveSettings();
-        ThemeManager.Apply();
-        RefreshThemes();
+        Motion.CrossFade(Window.GetWindow(this), () =>
+        {
+            ThemeManager.Apply();
+            RefreshThemes();
+        });
     }
 
     private void OnChanged(object sender, RoutedEventArgs e)

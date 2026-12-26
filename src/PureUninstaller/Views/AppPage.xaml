@@ -83,7 +83,10 @@
             </ListView.View>
         </ListView></Border>
         <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="460">
-            <TextBlock Text="正在读取程序列表…" Style="{StaticResource Muted}" Visibility="{Binding IsLoading, Converter={StaticResource BoolVis}}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Visibility="{Binding IsLoading, Converter={StaticResource BoolVis}}">
+                <Path Style="{StaticResource Spinner}"/>
+                <TextBlock Text="正在读取程序列表…" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
+            </StackPanel>
             <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}"/>
             <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource Danger}" Visibility="{Binding Error, Converter={StaticResource NotEmptyVis}}"/>
         </StackPanel>

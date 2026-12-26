@@ -41,11 +41,14 @@ public sealed class StartupViewModel : ObservableObject
     public string Headline { get; private set => Set(ref field, value); } = "启动项";
     public string EmptyText { get; private set => Set(ref field, value); } = "正在读取…";
 
+    public bool IsFirstLoad { get; private set => Set(ref field, value); } = true;
+
     public async Task LoadAsync()
     {
         var items = await Task.Run(() => StartupManager.Default.Scan(RegistryAppProvider.GetApps()));
         Items.Clear();
         foreach (var item in items) Items.Add(new StartupItemViewModel(item));
+        IsFirstLoad = false;
         EmptyText = Items.Count == 0 ? "没有第三方启动项" : "";
         Update();
     }

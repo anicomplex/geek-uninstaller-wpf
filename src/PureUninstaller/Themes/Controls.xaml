@@ -28,6 +28,20 @@
         <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}"/>
     </Style>
 
+    <!-- 等待中的转圈 -->
+    <Style x:Key="Spinner" TargetType="Path">
+        <Setter Property="Width" Value="16"/>
+        <Setter Property="Height" Value="16"/>
+        <Setter Property="Margin" Value="0,0,10,0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Data" Value="M8,1 A7,7 0 1 1 1,8"/>
+        <Setter Property="StrokeThickness" Value="2"/>
+        <Setter Property="StrokeStartLineCap" Value="Round"/>
+        <Setter Property="StrokeEndLineCap" Value="Round"/>
+        <Setter Property="Stroke" Value="{DynamicResource Accent}"/>
+        <Setter Property="inf:Motion.Spin" Value="True"/>
+    </Style>
+
     <Style x:Key="BaseWindow" TargetType="Window">
         <Setter Property="Background" Value="{DynamicResource WindowBg}"/>
         <Setter Property="Foreground" Value="{DynamicResource Text}"/>
@@ -69,13 +83,17 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-                    </Border>
+                    <Grid x:Name="Root" inf:Motion.Scale="1">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"/>
+                        <Border x:Name="H" inf:Motion.Opacity="0" Background="{DynamicResource Hover}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5"/>
+                        <Border BorderBrush="Transparent" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
-                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.45"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="H" Property="inf:Motion.Opacity" Value="1"/></Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Root" Property="inf:Motion.Scale" Value="0.97"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="0.45"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -91,12 +109,15 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="B" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-                    </Border>
+                    <Grid x:Name="Root" inf:Motion.Scale="1">
+                        <Border Background="{TemplateBinding Background}" CornerRadius="5"/>
+                        <Border x:Name="H" inf:Motion.Opacity="0" Background="{DynamicResource AccentHover}" CornerRadius="5"/>
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                    </Grid>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource AccentHover}"/></Trigger>
-                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.4"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="H" Property="inf:Motion.Opacity" Value="1"/></Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Root" Property="inf:Motion.Scale" Value="0.97"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Root" Property="Opacity" Value="0.4"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -125,8 +146,8 @@
                         <Border x:Name="Box" Width="17" Height="17" CornerRadius="4" BorderThickness="1.4" VerticalAlignment="Center"
                                 BorderBrush="{DynamicResource LineStrong}" Background="{DynamicResource Surface}">
                             <Grid>
-                                <Path x:Name="Tick" Data="M3,7.2 L6,10.2 L11.4,4.4" StrokeThickness="2" Stroke="{DynamicResource OnAccent}" Visibility="Collapsed" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                                <Rectangle x:Name="Dash" Width="8" Height="2" Fill="{DynamicResource OnAccent}" Visibility="Collapsed"/>
+                                <Path x:Name="Tick" Data="M3,7.2 L6,10.2 L11.4,4.4" StrokeThickness="2" Stroke="{DynamicResource OnAccent}" inf:Motion.Scale="0" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                <Rectangle x:Name="Dash" Width="8" Height="2" Fill="{DynamicResource OnAccent}" inf:Motion.Scale="0"/>
                             </Grid>
                         </Border>
                         <ContentPresenter Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True" x:Name="Content"/>
@@ -137,12 +158,12 @@
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}"/>
                             <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                            <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Tick" Property="inf:Motion.Scale" Value="1"/>
                         </Trigger>
                         <Trigger Property="IsChecked" Value="{x:Null}">
                             <Setter TargetName="Box" Property="Background" Value="{DynamicResource Accent}"/>
                             <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                            <Setter TargetName="Dash" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Dash" Property="inf:Motion.Scale" Value="1"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
                     </ControlTemplate.Triggers>
@@ -160,14 +181,17 @@
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">
                     <Border x:Name="Track" Width="38" Height="20" CornerRadius="10" BorderThickness="1.4" BorderBrush="{DynamicResource LineStrong}" Background="{DynamicResource Surface}">
-                        <Ellipse x:Name="Knob" Width="10" Height="10" Margin="4,0" HorizontalAlignment="Left" Fill="{DynamicResource TextMuted}"/>
+                        <Grid>
+                            <Border x:Name="On" Margin="-1" CornerRadius="10" Background="{DynamicResource Accent}" inf:Motion.Opacity="0"/>
+                            <Ellipse x:Name="Knob" Width="10" Height="10" Margin="4,0" HorizontalAlignment="Left" Fill="{DynamicResource TextMuted}" inf:Motion.X="0"/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Track" Property="Background" Value="{DynamicResource Accent}"/>
+                            <Setter TargetName="On" Property="inf:Motion.Opacity" Value="1"/>
                             <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                            <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                            <Setter TargetName="Knob" Property="inf:Motion.X" Value="18"/>
                             <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource OnAccent}"/>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
@@ -187,13 +211,13 @@
                 <ControlTemplate TargetType="RadioButton">
                     <StackPanel Orientation="Horizontal" Background="Transparent">
                         <Border x:Name="O" Width="17" Height="17" CornerRadius="9" BorderThickness="1.4" BorderBrush="{DynamicResource LineStrong}" Background="{DynamicResource Surface}">
-                            <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource Accent}" Visibility="Collapsed"/>
+                            <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource Accent}" inf:Motion.Scale="0"/>
                         </Border>
                         <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Dot" Property="inf:Motion.Scale" Value="1"/>
                             <Setter TargetName="O" Property="BorderBrush" Value="{DynamicResource Accent}"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -213,13 +237,15 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="B" CornerRadius="6" Padding="12,0" Background="Transparent">
-                        <ContentPresenter VerticalAlignment="Center"/>
-                    </Border>
+                    <!-- 选中的底色是主窗口里滑动的 NavPill -->
+                    <Grid Background="Transparent">
+                        <Border x:Name="H" CornerRadius="6" Background="{DynamicResource Hover}" inf:Motion.Opacity="0"/>
+                        <ContentPresenter Margin="12,0" VerticalAlignment="Center"/>
+                    </Grid>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="H" Property="inf:Motion.Opacity" Value="1"/></Trigger>
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/>
+                            <Setter TargetName="H" Property="inf:Motion.Opacity" Value="0"/>
                             <Setter Property="FontWeight" Value="SemiBold"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -241,9 +267,9 @@
                                             <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="T" Property="Text" Value="收起明细"/></Trigger></ControlTemplate.Triggers>
                                         </ControlTemplate></ToggleButton.Template>
                                     </ToggleButton>
-                                    <ContentPresenter x:Name="C" Margin="0,4,0,0" Visibility="Collapsed"/>
+                                    <ContentPresenter x:Name="C" Margin="0,4,0,0" Visibility="Collapsed" inf:Motion.Opacity="0"/>
                                 </StackPanel>
-                                <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="C" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
+                                <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="C" Property="Visibility" Value="Visible"/><Setter TargetName="C" Property="inf:Motion.Opacity" Value="1"/></Trigger></ControlTemplate.Triggers>
                             </ControlTemplate></Setter.Value></Setter>
     </Style>
 
@@ -351,12 +377,16 @@
                 <ControlTemplate TargetType="ListViewItem">
                     <Border x:Name="B" Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
                         <Grid>
+                            <Border x:Name="H" Background="{DynamicResource Hover}" inf:Motion.Opacity="0"/>
                             <GridViewRowPresenter x:Name="Row" VerticalAlignment="Center" Content="{TemplateBinding Content}" Columns="{TemplateBinding GridView.ColumnCollection}"/>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
-                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="H" Property="inf:Motion.Opacity" Value="1"/></Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="B" Property="Background" Value="{DynamicResource Selected}"/>
+                            <Setter TargetName="H" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -370,11 +400,14 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListViewItem">
-                    <Border x:Name="B" Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="12,9">
-                        <ContentPresenter/>
+                    <Border Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+                        <Grid>
+                            <Border x:Name="H" Background="{DynamicResource SurfaceAlt}" inf:Motion.Opacity="0"/>
+                            <ContentPresenter Margin="12,9"/>
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource SurfaceAlt}"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="H" Property="inf:Motion.Opacity" Value="1"/></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

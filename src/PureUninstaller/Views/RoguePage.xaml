@@ -45,7 +45,10 @@
                 </DataTemplate.Triggers>
             </DataTemplate></ListView.ItemTemplate>
         </ListView></Border>
-        <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding Progress}" Style="{StaticResource Muted}" Visibility="{Binding IsScanning, Converter={StaticResource BoolVis}}"/>
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding IsScanning, Converter={StaticResource BoolVis}}">
+            <Path Style="{StaticResource Spinner}"/>
+            <TextBlock Text="{Binding Progress}" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
+        </StackPanel>
         <DockPanel Grid.Row="2" Margin="0,12,0,0" Height="36">
             <Button x:Name="CleanButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Click="OnClean" IsEnabled="{Binding CheckedCount, Converter={x:Static v:AppPage.Positive}}" xmlns:v="clr-namespace:PureUninstaller.Views">
                 <TextBlock Text="{Binding CheckedCount, StringFormat=一键清理 ({0})}"/>
