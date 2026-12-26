@@ -162,8 +162,15 @@ public class RealWindowsTests
         static string MachinePath() { using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"); return (string)key!.GetValue("Path", "", Microsoft.Win32.RegistryValueOptions.DoNotExpandEnvironmentNames); }
         var path = MachinePath();
         if (mode == "i") Assert.Contains("gsudo", path);
+        // 系统每次写入应用包的权限时顺序不同，按内容比较。拒绝项单独排在前面，不会和允许项混在一起。
+        static string Rules(FileInfo file)
+        {
+            var sddl = file.GetAccessControl(System.Security.AccessControl.AccessControlSections.Access).GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Access);
+            var cut = sddl.IndexOf('(');
+            return cut < 0 ? sddl : sddl[..cut] + string.Join(")(", sddl[cut..].Trim('(', ')').Split([")("], StringSplitOptions.None).OrderBy(r => r.StartsWith("D;") || r.StartsWith("XD;") ? 0 : 1).ThenBy(r => r, StringComparer.Ordinal));
+        }
         SortedDictionary<string, string> Snapshot() => new(FileTree.Walk(folder).OfType<FileInfo>().ToDictionary(f => f.FullName,
-            f => $"{f.Length}|{f.LastWriteTimeUtc:o}|{f.Attributes & (FileAttributes.ReadOnly | FileAttributes.Hidden)}|{f.GetAccessControl(System.Security.AccessControl.AccessControlSections.Access).GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Access)}"));
+            f => $"{f.Length}|{f.LastWriteTimeUtc:o}|{f.Attributes & (FileAttributes.ReadOnly | FileAttributes.Hidden)}|{Rules(f)}"));
         var before = Snapshot();
         var packages = ExternalPackages.List().Where(p => PathUtil.SameOrInside(p.Folder, folder)).ToList();
         output.WriteLine("右键菜单组件：" + string.Join("；", packages));
