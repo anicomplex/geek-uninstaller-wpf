@@ -60,6 +60,8 @@ public sealed class InstalledApp
     public string? Url { get; init; }
     public DateTime? InstallDate { get; init; }
     public long SizeBytes { get; set; }
+    /// <summary>最近使用时间和次数，还没读取时为空。</summary>
+    public Services.AppUsage? Usage { get; set; }
     public RegistryKeyRef? RegistryKey { get; init; }
     public bool IsMsi { get; init; }
     public bool Is32Bit { get; init; }

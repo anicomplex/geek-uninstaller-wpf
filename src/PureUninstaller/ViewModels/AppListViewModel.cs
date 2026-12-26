@@ -71,7 +71,13 @@ public sealed class AppListViewModel : ObservableObject
         Error = "";
         try
         {
-            var apps = await Task.Run(_load);
+            var apps = await Task.Run(() =>
+            {
+                var list = _load();
+                var usage = new UsageReader(SystemLayout.Current, SafetyGuard.Current).Read(list);
+                foreach (var app in list) app.Usage = usage.TryGetValue(app.Id, out var found) ? found : null;
+                return list;
+            });
             if (ct.IsCancellationRequested) return;
             foreach (var old in Items) old.PropertyChanged -= OnItemChanged;
             Items.Clear();
@@ -119,7 +125,7 @@ public sealed class AppListViewModel : ObservableObject
 
     public void SortBy(string property, bool? descending = null)
     {
-        SortDescending = descending ?? (SortProperty == property ? !SortDescending : property is nameof(AppItemViewModel.SizeBytes) or nameof(AppItemViewModel.InstallDate));
+        SortDescending = descending ?? (SortProperty == property ? !SortDescending : property is nameof(AppItemViewModel.SizeBytes) or nameof(AppItemViewModel.InstallDate) or nameof(AppItemViewModel.LastUsed));
         SortProperty = property;
         View.SortDescriptions.Clear();
         View.SortDescriptions.Add(new SortDescription(property, SortDescending ? ListSortDirection.Descending : ListSortDirection.Ascending));

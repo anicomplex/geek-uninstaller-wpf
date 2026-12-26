@@ -4,7 +4,11 @@ using System.Text;
 
 namespace PureUninstaller.Core.Native;
 
-public sealed record ShortcutInfo(string Path, string Target, string Arguments);
+public sealed record ShortcutInfo(string Path, string Target, string Arguments)
+{
+    /// <summary>软件自己起的应用标识（AppUserModelID），多数快捷方式没有。</summary>
+    public string AppId { get; init; } = "";
+}
 
 /// <summary>读写 .lnk 快捷方式。Shell 对象要求 STA，调用方请通过 <see cref="RunSta{T}"/> 使用。</summary>
 public static class ShellLink
@@ -35,6 +39,41 @@ public static class ShellLink
         void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
     }
 
+    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")]
+    private interface IPropertyStore
+    {
+        void GetCount(out uint count);
+        void GetAt(uint index, out PropertyKey key);
+        [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct PropertyKey
+    {
+        public Guid Format;
+        public int Id;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PropVariant
+    {
+        public ushort Type;
+        public ushort R1, R2, R3;
+        public IntPtr Value, Extra;
+    }
+
+    [DllImport("ole32.dll")]
+    private static extern int PropVariantClear(ref PropVariant value);
+
+    private static string ReadAppId(object link)
+    {
+        if (link is not IPropertyStore store) return "";
+        var key = new PropertyKey { Format = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Id = 5 };
+        if (store.GetValue(ref key, out var value) != 0) return "";
+        try { return value.Type == 31 /* VT_LPWSTR */ ? Marshal.PtrToStringUni(value.Value) ?? "" : ""; }
+        finally { PropVariantClear(ref value); }
+    }
+
     public static T RunSta<T>(Func<T> func)
     {
         if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA) return func();
@@ -63,7 +102,7 @@ public static class ShellLink
             shell.GetPath(target, target.Capacity, IntPtr.Zero, 0x4 /* SLGP_RAWPATH */);
             var args = new StringBuilder(4096);
             shell.GetArguments(args, args.Capacity);
-            return new ShortcutInfo(path, Environment.ExpandEnvironmentVariables(target.ToString()), args.ToString());
+            return new ShortcutInfo(path, Environment.ExpandEnvironmentVariables(target.ToString()), args.ToString()) { AppId = ReadAppId(link) };
         }
         catch (Exception e) when (e is COMException or IOException or UnauthorizedAccessException or ArgumentException)
         {

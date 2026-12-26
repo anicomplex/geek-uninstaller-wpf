@@ -168,6 +168,12 @@ public sealed class ReportBuilder(SystemLayout layout, SafetyGuard guard, Redact
             finally { File.Delete(file); }
         }));
         Check("读取快捷方式", () => $"{LeftoverScanner.EnumerateShortcuts(layout).Count()} 个");
+        Check("读取使用记录", () =>
+        {
+            var reader = new UsageReader(layout, SafetyGuard.Current);
+            var usage = reader.Read(d.Concat(s).ToList()).Values;
+            return $"打开记录 {reader.Launches().Count} 条，运行记录 {reader.Runs().Count} 条，对上 {usage.Count(u => u.Last is not null || u.Count > 0)} 个软件";
+        });
         Check("读取回收站", () => $"{RecycleBin.Current.Items().Count} 项");
         Check("读取恢复记录", () => $"{RecoveryCenter.Default.Load().Count} 条清理记录，{AppBackupStore.Default.Load().Count} 份完整备份");
         Check("加载流氓软件规则", () =>

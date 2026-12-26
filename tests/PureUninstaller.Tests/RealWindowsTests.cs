@@ -137,6 +137,28 @@ public class RealWindowsTests
         finally { process.Kill(); }
     }
 
+    [Fact]
+    public void Windows_usage_records_are_readable()
+    {
+        RequireWindows();
+        var layout = SystemLayout.Current;
+        Assert.Equal(Path.Combine(layout.ProgramFiles, "a.exe"), UsageReader.Resolve(@"{6D809377-6AF0-444B-8957-A3773F02200E}\a.exe"));
+        var reader = new UsageReader(layout, SafetyGuard.Current);
+        var apps = RegistryAppProvider.GetApps();
+        var usage = reader.Read(apps);
+        Assert.Equal(apps.Count, usage.Count);
+        var (launches, runs) = (reader.Launches(), reader.Runs());
+        Assert.All(runs.Where(r => r.Name.Contains('\\')), r => Assert.Matches(@"^[A-Z]:\\", r.Name));
+        var links = ShellLink.RunSta(() => LeftoverScanner.EnumerateShortcuts(layout).Select(ShellLink.Read).OfType<ShortcutInfo>().ToList());
+        var output = TestContext.Current.TestOutputHelper!;
+        output.WriteLine($"打开记录 {launches.Count}，运行记录 {runs.Count}，带标识的快捷方式 {links.Count(l => l.AppId.Length > 0)}/{links.Count}");
+        foreach (var l in launches.Take(15)) output.WriteLine($"  {l}");
+        foreach (var r in runs.Take(15)) output.WriteLine($"  {r}");
+        foreach (var l in links.Where(l => l.AppId.Length > 0).Take(8)) output.WriteLine($"  {l.AppId} → {l.Target}");
+        foreach (var app in apps.Where(a => usage[a.Id].Last is not null)) output.WriteLine($"  {app.Name}：{usage[app.Id].Text(DateTime.Now)}");
+        Assert.Contains(links, l => l.AppId.Length > 0);
+    }
+
     /// <summary>
     /// 用真实软件走一遍：安装、完整备份、运行它自己的卸载程序、还原，还原后能运行，也能再次正常卸载。
     /// 安装包由 CI 下载，路径放在环境变量里。会真的安装软件，本机默认跳过。

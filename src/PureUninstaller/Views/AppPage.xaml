@@ -63,11 +63,11 @@
                             </DockPanel>
                         </DataTemplate></GridViewColumn.CellTemplate>
                     </GridViewColumn>
-                    <GridViewColumn Width="170">
+                    <GridViewColumn Width="140">
                         <GridViewColumn.Header><GridViewColumnHeader Tag="Publisher" Content="厂商"/></GridViewColumn.Header>
                         <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Publisher}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/></DataTemplate></GridViewColumn.CellTemplate>
                     </GridViewColumn>
-                    <GridViewColumn Width="110">
+                    <GridViewColumn Width="98">
                         <GridViewColumn.Header><GridViewColumnHeader Tag="Version" Content="版本"/></GridViewColumn.Header>
                         <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Version}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/></DataTemplate></GridViewColumn.CellTemplate>
                     </GridViewColumn>
@@ -78,6 +78,10 @@
                     <GridViewColumn Width="96">
                         <GridViewColumn.Header><GridViewColumnHeader Tag="InstallDate" Content="安装日期"/></GridViewColumn.Header>
                         <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding DateText}" Style="{StaticResource Muted}"/></DataTemplate></GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                    <GridViewColumn Width="138">
+                        <GridViewColumn.Header><GridViewColumnHeader Tag="LastUsed" Content="最近使用" ToolTip="最近一次使用的时间和打开次数，来自 Windows 自己的记录"/></GridViewColumn.Header>
+                        <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding UsageText}" ToolTip="{Binding UsageDetail}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/></DataTemplate></GridViewColumn.CellTemplate>
                     </GridViewColumn>
                 </GridView>
             </ListView.View>

@@ -19,6 +19,9 @@ public sealed class AppItemViewModel(InstalledApp app) : ObservableObject
     public string DateText => App.InstallDate?.ToString("yyyy-MM-dd") ?? "";
     public long SizeBytes => App.SizeBytes;
     public string SizeText => PathUtil.FormatSize(App.SizeBytes);
+    public DateTime? LastUsed => App.Usage?.Last;
+    public string UsageText { get; } = app.Usage?.Text(DateTime.Now) ?? "";
+    public string? UsageDetail => App.Usage?.Detail;
     public string Initial => App.Name.Length > 0 ? App.Name[..1].ToUpperInvariant() : "?";
 
     public void UpdateSize(long bytes)
