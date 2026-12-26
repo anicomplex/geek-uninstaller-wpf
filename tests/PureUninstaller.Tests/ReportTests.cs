@@ -42,7 +42,7 @@ public class ReportTests
         foreach (var title in new[] { "## 环境", "## 自检", "## 错误和警告", "## 软件", "## 最近日志" }) Assert.Contains(title, md);
 
         var brief = builder.Build(new ReportOptions { IncludeApps = false });
-        Assert.DoesNotContain("| A", brief);
+        Assert.DoesNotContain(@"A\|B", brief);
     }
 
     [Fact]

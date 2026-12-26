@@ -31,6 +31,7 @@
             <ListView.ItemContainerStyle>
                 <Style TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
                     <Setter Property="ContextMenu" Value="{StaticResource RowMenu}"/>
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
                     <EventSetter Event="MouseDoubleClick" Handler="OnRowDoubleClick"/>
                 </Style>
             </ListView.ItemContainerStyle>

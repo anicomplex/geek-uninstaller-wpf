@@ -25,6 +25,18 @@ function Find($root, $property, $value, [int]$seconds = 20) {
     } while ((Get-Date) -lt $until)
     throw "没有找到界面元素：$value"
 }
+# 把当前页的文字写进日志，不看截图也能核对内容
+function Texts {
+    $request = New-Object System.Windows.Automation.CacheRequest
+    $request.TreeFilter = [System.Windows.Automation.Automation]::RawViewCondition
+    $request.Push()
+    try {
+        $type = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+        $texts = $script:window.FindAll('Descendants', $type) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }
+        Write-Host "    $(($texts | Select-Object -Skip 9 -First 40) -join ' | ')"
+    }
+    finally { $request.Pop() }
+}
 function Shot($file) {
     $r = $script:window.Current.BoundingRectangle
     $bitmap = New-Object System.Drawing.Bitmap([int]$r.Width, [int]$r.Height)
@@ -48,8 +60,15 @@ try {
     $process = Start-Process $Exe -PassThru
     $script:window = Find $A::RootElement $A::ProcessIdProperty $process.Id 40
     [void][Native.User32]::SetForegroundWindow([IntPtr]$window.Current.NativeWindowHandle)
+    Write-Host "窗口：$($window.Current.Name)，$($window.Current.BoundingRectangle)"
+    # 列表只为看得见的行生成元素，所以先搜索
+    Start-Sleep 5
+    $search = (Find $window $A::NameProperty '搜索程序').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    $search.SetValue('UI Check Demo')
     [void](Find $window $A::NameProperty 'UI Check Demo')
-    Start-Sleep 2
+    Shot 'Search'
+    $search.SetValue('')
+    Start-Sleep 1
 
     foreach ($page in 'NavDesktop', 'NavStore', 'NavRogue', 'NavStartup', 'NavForce', 'NavMonitor', 'NavRecovery', 'NavReport', 'NavSettings') {
         (Find $window $A::AutomationIdProperty $page).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
@@ -57,6 +76,7 @@ try {
         if ($process.HasExited) { throw "打开 $page 时程序退出了" }
         Shot $page
         Write-Host "已打开 $page"
+        Texts
     }
 
     # 停用启动项：注册表里应当出现任务管理器使用的停用标记
@@ -76,8 +96,13 @@ try {
     Write-Host '启动项停用正常'
 }
 finally {
+    if ($process -and !$process.HasExited) { Shot 'Last' }
     if ($process -and !$process.HasExited) { $process.Kill(); [void]$process.WaitForExit(5000) }
-    if (Test-Path $logs) { Copy-Item $logs "$Output\logs" -Recurse -Force }
+    if (Test-Path $logs) {
+        Copy-Item $logs "$Output\logs" -Recurse -Force
+        Write-Host '程序日志：'
+        Get-Content "$logs\*.log" -Encoding UTF8 | Select-Object -Last 60 | ForEach-Object { Write-Host "    $_" }
+    }
     Remove-Item "$cv\Uninstall\$name" -Recurse -Force -ErrorAction SilentlyContinue
     Remove-ItemProperty "$cv\Run", "$cv\Explorer\StartupApproved\Run" $name -ErrorAction SilentlyContinue
     Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
