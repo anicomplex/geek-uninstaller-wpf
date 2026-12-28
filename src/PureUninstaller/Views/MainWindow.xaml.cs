@@ -64,7 +64,7 @@ public partial class MainWindow : Window
 
     private void OnNavigate(object sender, RoutedEventArgs e)
     {
-        (FrameworkElement Page, object Nav)[] pages = [(DesktopPage, NavDesktop), (StorePage, NavStore), (RoguePageView, NavRogue),
+        (FrameworkElement Page, object Nav)[] pages = [(DesktopPage, NavDesktop), (StorePage, NavStore), (RoguePageView, NavRogue), (JunkPageView, NavJunk),
             (StartupPageView, NavStartup), (ForcePageView, NavForce), (MonitorPageView, NavMonitor), (RecoveryPageView, NavRecovery),
             (ReportPageView, NavReport), (SettingsPageView, NavSettings)];
         foreach (var (page, nav) in pages) page.Visibility = nav == sender ? Visibility.Visible : Visibility.Collapsed;
@@ -74,6 +74,7 @@ public partial class MainWindow : Window
         if (sender == NavDesktop) DesktopPage.EnsureLoaded();
         else if (sender == NavStore) StorePage.EnsureLoaded();
         else if (sender == NavRogue) RoguePageView.EnsureScanned();
+        else if (sender == NavJunk) JunkPageView.EnsureScanned();
     }
 
     /// <summary>任一页面卸载程序后，其他页面的数据也已过期。</summary>

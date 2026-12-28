@@ -72,7 +72,7 @@ try {
     if ($search.Current.Value) { throw '点了清除按钮，搜索框里还有文字' }
     Start-Sleep 1
 
-    foreach ($page in 'NavDesktop', 'NavStore', 'NavRogue', 'NavStartup', 'NavForce', 'NavMonitor', 'NavRecovery', 'NavReport', 'NavSettings') {
+    foreach ($page in 'NavDesktop', 'NavStore', 'NavRogue', 'NavJunk', 'NavStartup', 'NavForce', 'NavMonitor', 'NavRecovery', 'NavReport', 'NavSettings') {
         (Find $window $A::AutomationIdProperty $page).GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
         Start-Sleep 4
         if ($process.HasExited) { throw "打开 $page 时程序退出了" }

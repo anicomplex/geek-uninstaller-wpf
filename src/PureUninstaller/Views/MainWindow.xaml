@@ -23,6 +23,9 @@
                 <RadioButton x:Name="NavRogue" Style="{StaticResource Nav}" Checked="OnNavigate">
                     <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconShield}"/><TextBlock Margin="12,0,0,0" Text="流氓软件清理"/></StackPanel>
                 </RadioButton>
+                <RadioButton x:Name="NavJunk" Style="{StaticResource Nav}" Checked="OnNavigate">
+                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconJunk}"/><TextBlock Margin="12,0,0,0" Text="垃圾清理"/></StackPanel>
+                </RadioButton>
                 <RadioButton x:Name="NavStartup" Style="{StaticResource Nav}" Checked="OnNavigate">
                     <StackPanel Orientation="Horizontal"><Path Style="{StaticResource Icon}" Data="{StaticResource IconStartup}"/><TextBlock Margin="12,0,0,0" Text="启动项"/></StackPanel>
                 </RadioButton>
@@ -42,6 +45,7 @@
             <v:AppPage x:Name="DesktopPage" Visibility="Collapsed"/>
             <v:AppPage x:Name="StorePage" Visibility="Collapsed"/>
             <v:RoguePage x:Name="RoguePageView" Visibility="Collapsed"/>
+            <v:JunkPage x:Name="JunkPageView" Visibility="Collapsed"/>
             <v:StartupPage x:Name="StartupPageView" Visibility="Collapsed"/>
             <v:ForcePage x:Name="ForcePageView" Visibility="Collapsed"/>
             <v:MonitorPage x:Name="MonitorPageView" Visibility="Collapsed"/>

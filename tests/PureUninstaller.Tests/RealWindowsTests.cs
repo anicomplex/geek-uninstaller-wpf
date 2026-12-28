@@ -103,6 +103,17 @@ public class RealWindowsTests
     }
 
     [Fact]
+    public void Junk_scan_reads_the_real_system_without_changing_it()
+    {
+        RequireWindows();
+        var cleaner = new JunkCleaner(SystemLayout.Current);
+        var groups = cleaner.Scan();
+        foreach (var g in groups) Log.Info($"垃圾扫描：{g.Title}，{PathUtil.FormatSize(g.Size)}，{g.Count} 个，{g.Blocked}");
+        var bin = Path.Combine(SystemLayout.Current.Windows, "System32");
+        Assert.All(groups.SelectMany(g => g.Files), f => Assert.True(File.Exists(f.Path) && !PathUtil.IsInside(f.Path, bin), f.Path));
+    }
+
+    [Fact]
     public void Store_apps_are_listed()
     {
         RequireWindows();
