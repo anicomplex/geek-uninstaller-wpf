@@ -120,6 +120,8 @@ public class RealWindowsTests
         ShellLink.RunSta(() => { ShellLink.Create(broken, Path.Combine(layout.ProgramFiles, box.Id, "gone.exe")); return 0; });
         var document = box.MakeFile(Path.Combine(layout.UserProfile, "Documents", box.Id + ".tmp"));
         var watch = Stopwatch.StartNew();
+        Write($"正在安装更新：{JunkCleaner.IsInstallingUpdate()}，{watch.Elapsed.TotalSeconds:0.0} 秒");
+        watch.Restart();
         var last = "";
         // 这台机器常常在等待重启。它用完就销毁，所以不拦着，好验证停止更新服务和删除这一步
         var cleaner = new JunkCleaner(layout) { UpdatePending = () => false };
@@ -136,7 +138,7 @@ public class RealWindowsTests
         watch.Restart();
         var left = cleaner.Scan();
         Write($"再次扫描 {watch.Elapsed.TotalSeconds:0.0} 秒，还剩：" + string.Join("、", left.Select(g => $"{g.Title} {PathUtil.FormatSize(g.Size)}")));
-        if (groups.Single(g => g.Id == "update").Blocked.Length == 0) Assert.False(File.Exists(download));
+        Assert.False(File.Exists(download));
         Assert.True(File.Exists(Path.Combine(layout.Windows, "SoftwareDistribution", "DataStore", "DataStore.edb")));
         Assert.False(File.Exists(recent) || File.Exists(broken));
         Assert.True(File.Exists(document));

@@ -45,7 +45,7 @@ internal sealed class JunkRules(SystemLayout layout, Func<string, bool> isRunnin
     private static IEnumerable<DirectoryInfo> Folders(string path) => FileTree.Directories(path).Where(d => !FileTree.IsLink(d));
 
     private Func<string> Closed(params string[] processes) => () => processes.Any(isRunning) ? "程序正在运行（可能在后台），完全退出后重新扫描" : "";
-    public string CheckUpdate() => isRunning("TiWorker.exe") || updatePending() ? "有更新正在安装或等待重启，完成后再清理" : "";
+    public string CheckUpdate() => updatePending() ? "有更新正在安装或等待重启，完成后再清理" : "";
 
     public IEnumerable<JunkRule> All() => SystemRules().Concat(ChromiumRules()).Concat(AppRules()).Concat(DeveloperRules());
 

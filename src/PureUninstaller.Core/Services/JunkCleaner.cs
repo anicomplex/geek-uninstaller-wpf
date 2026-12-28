@@ -259,5 +259,24 @@ public sealed class JunkCleaner(SystemLayout layout)
     }
 
     private static bool IsUpdatePending() => new[] { @"Component Based Servicing\RebootPending", @"WindowsUpdate\Auto Update\RebootRequired" }
-        .Any(k => new RegistryKeyRef(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\" + k).Exists());
+        .Any(k => new RegistryKeyRef(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\" + k).Exists()) || IsInstallingUpdate();
+
+    /// <summary>
+    /// 问 Windows 更新是否正在安装。不能看 TiWorker.exe 是否在运行：统计旧更新的大小就会启动它，几分钟后才退出。
+    /// </summary>
+    internal static bool IsInstallingUpdate()
+    {
+        try
+        {
+            if (Type.GetTypeFromProgID("Microsoft.Update.Installer") is not { } type) return false;
+            var installer = Activator.CreateInstance(type)!;
+            try { return type.InvokeMember("IsBusy", System.Reflection.BindingFlags.GetProperty, null, installer, null) is true; }
+            finally { System.Runtime.InteropServices.Marshal.FinalReleaseComObject(installer); }
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or System.Reflection.TargetInvocationException or InvalidCastException or UnauthorizedAccessException)
+        {
+            Log.Warn("无法查询 Windows 更新的状态：" + (e.InnerException ?? e).Message);
+            return false;
+        }
+    }
 }
