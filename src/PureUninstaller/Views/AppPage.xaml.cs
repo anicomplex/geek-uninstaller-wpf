@@ -24,9 +24,13 @@ public partial class AppPage : UserControl
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
     }
 
+    /// <summary>全部列，包括因为窗口太窄而暂时隐藏的。</summary>
+    private readonly List<GridViewColumn> _columns;
+
     public AppPage()
     {
         InitializeComponent();
+        _columns = ((GridView)List.View).Columns.ToList();
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.F5) { OnRefresh(this, e); e.Handled = true; }
@@ -61,7 +65,7 @@ public partial class AppPage : UserControl
     {
         if (e.OriginalSource is not GridViewColumnHeader { Tag: string property }) return;
         Vm.SortBy(property);
-        foreach (var column in ((GridView)List.View).Columns)
+        foreach (var column in _columns)
         {
             if (column.Header is not GridViewColumnHeader { Tag: string tag } header) continue;
             var text = ((string)header.Content).TrimEnd(' ', '↑', '↓');
@@ -69,13 +73,30 @@ public partial class AppPage : UserControl
         }
     }
 
-    /// <summary>名称列占满剩余宽度。</summary>
+    /// <summary>名称列占满剩余宽度。剩余宽度不够时，先隐藏厂商，再隐藏版本。</summary>
     private void OnListSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!e.WidthChanged) return;
-        var columns = ((GridView)List.View).Columns;
-        var others = columns.Where((_, i) => i != 1).Sum(c => c.ActualWidth > 0 ? c.ActualWidth : c.Width);
-        columns[1].Width = Math.Max(160, List.ActualWidth - others - 16);
+        const double enough = 200;
+        // 双击分隔线自动调整过的列，Width 是 NaN。
+        static double WidthOf(GridViewColumn c) => double.IsNaN(c.Width) ? c.ActualWidth : c.Width;
+        var room = List.ActualWidth - 16 - _columns.Where(c => c != NameColumn).Sum(WidthOf);
+        var hidden = new List<GridViewColumn>();
+        foreach (var column in new[] { PublisherColumn, VersionColumn })
+        {
+            if (room >= enough) break;
+            hidden.Add(column);
+            room += WidthOf(column);
+        }
+        var shown = ((GridView)List.View).Columns;
+        for (int i = 0, at = 0; i < _columns.Count; i++)
+        {
+            var (column, visible) = (_columns[i], !hidden.Contains(_columns[i]));
+            if (visible && !shown.Contains(column)) shown.Insert(at, column);
+            else if (!visible) shown.Remove(column);
+            if (visible) at++;
+        }
+        NameColumn.Width = Math.Max(160, room);
     }
 
     private void OnListKeyDown(object sender, KeyEventArgs e)

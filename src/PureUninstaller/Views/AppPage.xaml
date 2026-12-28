@@ -53,7 +53,7 @@
                             </Border>
                         </DataTemplate></GridViewColumn.CellTemplate>
                     </GridViewColumn>
-                    <GridViewColumn Width="320">
+                    <GridViewColumn x:Name="NameColumn" Width="320">
                         <GridViewColumn.Header><GridViewColumnHeader Tag="Name" Content="名称"/></GridViewColumn.Header>
                         <GridViewColumn.CellTemplate><DataTemplate>
                             <DockPanel>
@@ -67,11 +67,11 @@
                             </DockPanel>
                         </DataTemplate></GridViewColumn.CellTemplate>
                     </GridViewColumn>
-                    <GridViewColumn Width="140">
+                    <GridViewColumn x:Name="PublisherColumn" Width="140">
                         <GridViewColumn.Header><GridViewColumnHeader Tag="Publisher" Content="厂商"/></GridViewColumn.Header>
                         <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Publisher}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/></DataTemplate></GridViewColumn.CellTemplate>
                     </GridViewColumn>
-                    <GridViewColumn Width="98">
+                    <GridViewColumn x:Name="VersionColumn" Width="98">
                         <GridViewColumn.Header><GridViewColumnHeader Tag="Version" Content="版本"/></GridViewColumn.Header>
                         <GridViewColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Version}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/></DataTemplate></GridViewColumn.CellTemplate>
                     </GridViewColumn>
