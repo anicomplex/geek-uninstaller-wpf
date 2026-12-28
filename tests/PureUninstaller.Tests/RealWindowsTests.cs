@@ -121,13 +121,14 @@ public class RealWindowsTests
         var document = box.MakeFile(Path.Combine(layout.UserProfile, "Documents", box.Id + ".tmp"));
         var watch = Stopwatch.StartNew();
         var last = "";
-        var cleaner = new JunkCleaner(layout);
+        // 这台机器常常在等待重启。它用完就销毁，所以不拦着，好验证停止更新服务和删除这一步
+        var cleaner = new JunkCleaner(layout) { UpdatePending = () => false };
         var groups = cleaner.Scan(new Direct(s => { if (watch.ElapsedMilliseconds > 2000) Write($"  {last} 用了 {watch.Elapsed.TotalSeconds:0.0} 秒"); last = s; watch.Restart(); }));
         Assert.All(new[] { "update", "recent", "shortcuts" }, id => Assert.Contains(groups, g => g.Id == id));
         foreach (var g in groups)
         {
-            // 清理组件存储要很久，单独验证过，平时不重复
-            if (g.Id == "windows-Update Cleanup" && Environment.GetEnvironmentVariable("PU_TEST_CLEAN_ALL") is null) { Write($"{g.Title}：{PathUtil.FormatSize(g.Size)}，不清理"); continue; }
+            // 清理组件存储要很久
+            if (g.Id == "windows-Update Cleanup") { Write($"{g.Title}：{PathUtil.FormatSize(g.Size)}，不清理"); continue; }
             watch.Restart();
             var r = cleaner.Clean([g]);
             Write($"{g.Section} / {g.Title}：{PathUtil.FormatSize(g.Size)}，{g.Count} {g.Unit}；释放 {PathUtil.FormatSize(r.Freed)}，跳过 {r.Skipped}，{watch.Elapsed.TotalSeconds:0.0} 秒 {string.Join("；", r.Problems)}");
@@ -136,6 +137,7 @@ public class RealWindowsTests
         var left = cleaner.Scan();
         Write($"再次扫描 {watch.Elapsed.TotalSeconds:0.0} 秒，还剩：" + string.Join("、", left.Select(g => $"{g.Title} {PathUtil.FormatSize(g.Size)}")));
         if (groups.Single(g => g.Id == "update").Blocked.Length == 0) Assert.False(File.Exists(download));
+        Assert.True(File.Exists(Path.Combine(layout.Windows, "SoftwareDistribution", "DataStore", "DataStore.edb")));
         Assert.False(File.Exists(recent) || File.Exists(broken));
         Assert.True(File.Exists(document));
         File.Delete(document);

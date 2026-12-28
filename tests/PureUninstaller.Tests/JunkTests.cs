@@ -250,17 +250,19 @@ public class JunkTests
         using var box = new Sandbox();
         var updating = false;
         var purged = new List<string>();
+        // 缩略图有一部分正在使用，清理后还剩 1000 字节
+        long Left(string key, long size) => purged.Contains(key) ? 1000 : size;
         var cleaner = new JunkCleaner(box.Layout)
         {
             Processes = () => [], PendingFiles = () => [], UpdatePending = () => updating, RecycleBin = () => (0, 0), Explorer = box.MakeKey(box.Id + @"\Explorer"),
-            Measure = (key, _) => key switch { "Thumbnail Cache" => 5_000_000, "Update Cleanup" => 3_000_000_000, "Windows Defender" => 10, "Previous Installations" => 9_000_000, _ => 0 },
-            Purge = (key, _, _) => { purged.Add(key); return key == "Previous Installations" ? -1 : 7; },
+            Measure = (key, _) => key switch { "Thumbnail Cache" => Left(key, 5_000_000), "Update Cleanup" => Left(key, 3_000_000_000), "Windows Defender" => 10, "Previous Installations" => 9_000_000, _ => 0 },
+            Purge = (key, _, _) => { purged.Add(key); return key switch { "Thumbnail Cache" => 5_000_000, "Update Cleanup" => 3_000_000_000, _ => -1 }; },
         };
         var groups = cleaner.Scan();
         // 小得不值得清理的不列出
         Assert.Equal([("缩略图缓存", true), ("已被取代的系统更新", false), ("以前的 Windows 安装（Windows.old）", false)], groups.Select(g => (g.Title, g.Recommended)));
         var result = cleaner.Clean(groups);
-        Assert.Equal((14L, 1), (result.Freed, result.Problems.Count));
+        Assert.Equal((3_004_998_000L, 1), (result.Freed, result.Problems.Count));
         Assert.Equal(3, purged.Count);
 
         updating = true;

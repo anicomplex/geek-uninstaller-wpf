@@ -58,7 +58,7 @@ internal static class VolumeCaches
         return code < 0 ? 0 : Math.Max(0, used);
     });
 
-    /// <returns>释放的字节数；组件报告失败时为 -1。</returns>
+    /// <returns>清理前的字节数；组件报告失败时为 -1。</returns>
     public static long Purge(string name, CancellationToken ct, Action<int>? percent) => Use(name, cache =>
     {
         // 按接口约定，清理之前要先在同一个对象上统计一次

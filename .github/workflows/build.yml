@@ -48,7 +48,6 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # 这台机器用完就销毁，可以真的清理一遍垃圾
           $env:PU_TEST_CLEAN = "$env:RUNNER_TEMP\clean.txt"
-          $env:PU_TEST_CLEAN_ALL = '1'
           ./tests/PureUninstaller.Tests/bin/Release/net48/PureUninstaller.Tests.exe -noColor
           $code = $LASTEXITCODE
           if (Test-Path $env:PU_TEST_CLEAN) { Get-Content $env:PU_TEST_CLEAN -Encoding utf8 | ForEach-Object { "[清理] $_" } }

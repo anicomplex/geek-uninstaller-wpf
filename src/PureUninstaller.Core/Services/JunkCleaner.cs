@@ -108,7 +108,12 @@ public sealed class JunkCleaner(SystemLayout layout)
             Add(new JunkGroup
             {
                 Id = "windows-" + key, Section = JunkRules.System, Title = title, Detail = detail, Recommended = recommended, Size = size,
-                Check = check, Blocked = check?.Invoke() ?? "", Run = (token, percent) => Purge(key, token, percent),
+                Check = check, Blocked = check?.Invoke() ?? "", Run = (token, percent) =>
+                {
+                    // 组件不会报告实际删了多少，正在使用的也会留下，所以清理后再量一次
+                    var before = Purge(key, token, percent);
+                    return before < 0 || token.IsCancellationRequested ? -1 : Math.Max(0, before - Measure(key, token));
+                },
             });
         }
         return groups;

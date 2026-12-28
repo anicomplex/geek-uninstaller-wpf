@@ -168,11 +168,11 @@ internal sealed class JunkRules(SystemLayout layout, Func<string, bool> isRunnin
         yield return Rule("npm", "npm", [L(@"npm-cache\_cacache"), L(@"npm-cache\_logs")], Closed("node.exe"));
         yield return Rule("yarn", "Yarn", [L(@"Yarn\Cache")], Closed("node.exe"));
         yield return Rule("pip", "pip", [L(@"pip\cache")], Closed("pip.exe"));
-        yield return Rule("nuget", "NuGet 下载", [L(@"NuGet\v3-cache"), L(@"NuGet\http-cache"), L(@"NuGet\plugins-cache")]);
+        yield return Rule("nuget", "NuGet", [L(@"NuGet\v3-cache"), L(@"NuGet\http-cache"), L(@"NuGet\plugins-cache")]);
         yield return Rule("gradle", "Gradle", [Home(@".gradle\caches")], Closed("java.exe", "javaw.exe", "studio64.exe", "idea64.exe"));
-        yield return Rule("cargo", "Cargo 下载", [Home(@".cargo\registry\cache")], Closed("cargo.exe"));
+        yield return Rule("cargo", "Cargo", [Home(@".cargo\registry\cache")], Closed("cargo.exe"));
         yield return Rule("composer", "Composer", [L(@"Composer\files"), L(@"Composer\repo")]);
-        yield return Rule("electron", "Electron 下载", [L(@"electron\Cache"), L(@"electron-builder\Cache")], Closed("node.exe"));
+        yield return Rule("electron", "Electron", [L(@"electron\Cache"), L(@"electron-builder\Cache")], Closed("node.exe"));
         yield return new("dev-go", Developer, "Go 构建缓存", "编译的中间结果，下次编译会慢一些。", false, [Cache(L("go-build"))], Closed("go.exe"));
     }
 }
