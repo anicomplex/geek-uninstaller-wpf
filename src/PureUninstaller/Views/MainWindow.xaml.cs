@@ -52,6 +52,8 @@ public partial class MainWindow : Window
         base.OnClosing(e);
         if (!e.Cancel && MonitorPageView.ViewModel.IsRecording
             && !MessageWindow.Confirm(this, "安装监控还没有结束", "现在退出就不会生成这次安装的记录。", "退出", cancel: "返回")) e.Cancel = true;
+        if (!e.Cancel && JunkPageView.ViewModel.IsCleaning
+            && !MessageWindow.Confirm(this, "正在清理垃圾", "现在退出会中断清理。", "退出", cancel: "返回")) e.Cancel = true;
     }
 
     private FrameworkElement? _nav;

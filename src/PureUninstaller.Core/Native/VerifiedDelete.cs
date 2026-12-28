@@ -32,6 +32,10 @@ internal static class VerifiedDelete
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetFileInformationByHandle(SafeFileHandle file, int infoClass, ref byte value, int size);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetFileInformationByHandle(SafeFileHandle file, int infoClass, ref uint value, int size);
+
     private const uint ReadAttributes = 0x80, Delete = 0x10000, ShareAll = 7, OpenExisting = 3, BackupSemantics = 0x02000000, OpenReparsePoint = 0x00200000;
 
     private static SafeFileHandle Open(string path, uint access, uint share) =>
@@ -65,9 +69,30 @@ internal static class VerifiedDelete
         using var handle = Open(path, ReadAttributes | Delete, 0);
         if (handle.IsInvalid || !GetFileInformationByHandle(handle, out var info)) return false;
         if (((FileAttributes)info.Attributes & FileAttributes.ReparsePoint) != 0 || !expected(info) || !IsAt(handle, path)) return false;
+        // 只读文件（开发工具的缓存里很多）要用新接口：DELETE | IGNORE_READONLY_ATTRIBUTE
+        if (((FileAttributes)info.Attributes & FileAttributes.ReadOnly) != 0)
+        {
+            uint flags = 0x11;
+            return SetFileInformationByHandle(handle, 21, ref flags, 4);
+        }
         byte delete = 1;
         return SetFileInformationByHandle(handle, 4, ref delete, 1);
     }
+
+    /// <summary>文件存在并且被别的程序打开着。</summary>
+    public static bool IsInUse(string path)
+    {
+        if (!System.IO.File.Exists(path)) return false;
+        using var handle = Open(path, ReadAttributes | Delete, 0);
+        return handle.IsInvalid && Marshal.GetLastWin32Error() == 32;
+    }
+
+    // ---- 最近使用的文件 ----
+    [DllImport("shell32.dll")]
+    private static extern void SHAddToRecentDocs(uint flags, IntPtr item);
+
+    /// <summary>按系统约定，传入空值就是清空最近使用的文件和跳转列表。</summary>
+    public static void ClearRecentDocuments() => SHAddToRecentDocs(1, IntPtr.Zero);
 
     // ---- 回收站 ----
     [StructLayout(LayoutKind.Sequential)]

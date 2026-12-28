@@ -2,10 +2,13 @@
     <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,14">
-            <Button DockPanel.Dock="Right" VerticalAlignment="Top" Margin="16,0,0,0" Content="重新扫描" Click="OnScan"/>
+            <Grid DockPanel.Dock="Right" VerticalAlignment="Top" Margin="16,0,0,0">
+                <Button Content="重新扫描" Click="OnScan" Visibility="{Binding IsIdle, Converter={StaticResource BoolVis}}"/>
+                <Button Content="停止" Click="OnStop" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}"/>
+            </Grid>
             <StackPanel>
                 <TextBlock Text="{Binding Headline}" Style="{StaticResource Title}"/>
-                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Style="{StaticResource Muted}" Text="只清理下面列出的位置，不碰文档、下载和聊天记录。清理是直接删除，不进回收站。"/>
+                <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Style="{StaticResource Muted}" Text="只清理下面列出的位置，不碰文档、下载和聊天记录。标着“可选”的默认不勾选，看过说明再决定。"/>
                 <TextBlock Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Warn}" Text="{Binding Note}" Visibility="{Binding Note, Converter={StaticResource NotEmptyVis}}"/>
             </StackPanel>
         </DockPanel>
@@ -21,23 +24,34 @@
                         <TextBlock Text="{Binding Count}" Margin="0,4,0,0" FontSize="12" HorizontalAlignment="Right" Style="{StaticResource Muted}"/>
                     </StackPanel>
                     <StackPanel>
-                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
+                            <Border CornerRadius="3" Padding="6,0" Margin="8,0,0,0" Background="{DynamicResource WarnSoft}" Visibility="{Binding IsOptional, Converter={StaticResource BoolVis}}">
+                                <TextBlock Text="可选" FontSize="12" Foreground="{DynamicResource Warn}"/>
+                            </Border>
+                        </StackPanel>
                         <TextBlock Text="{Binding Detail}" Margin="0,4,0,0" TextWrapping="Wrap" Style="{StaticResource Muted}"/>
                         <TextBlock Text="{Binding Blocked}" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Warn}" Visibility="{Binding Blocked, Converter={StaticResource NotEmptyVis}}"/>
-                        <Expander Style="{StaticResource DetailsExpander}" Visibility="{Binding Folders, Converter={StaticResource NotEmptyVis}}">
-                            <TextBlock Text="{Binding Folders}" FontSize="12" LineHeight="18" TextWrapping="Wrap"/>
+                        <Expander Style="{StaticResource DetailsExpander}">
+                            <TextBlock Text="{Binding Details}" FontSize="12" LineHeight="18" TextWrapping="Wrap"/>
                         </Expander>
                     </StackPanel>
                 </DockPanel>
             </DataTemplate></ListView.ItemTemplate>
         </ListView></Border>
-        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}">
-            <Path Style="{StaticResource Spinner}"/>
-            <TextBlock Text="{Binding Progress}" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
-        </StackPanel>
         <DockPanel Grid.Row="2" Margin="0,12,0,0" Height="36">
             <Button x:Name="CleanJunkButton" DockPanel.Dock="Right" Style="{StaticResource Primary}" Click="OnClean" Content="{Binding Action}" IsEnabled="{Binding CanClean}"/>
-            <Button HorizontalAlignment="Left" Style="{StaticResource Link}" Padding="0" Content="打开 Windows 存储设置" Click="OnStorage" ToolTip="以前的 Windows 安装（Windows.old）等由系统管理的内容，在那里清理"/>
+            <Grid>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding IsIdle, Converter={StaticResource BoolVis}}">
+                    <Button Style="{StaticResource Link}" Padding="0" Margin="0,0,20,0" VerticalAlignment="Center" Content="只选建议的" Click="OnSelectRecommended"/>
+                    <Button Style="{StaticResource Link}" Padding="0" Margin="0,0,20,0" VerticalAlignment="Center" Content="全部不选" Click="OnSelectNone"/>
+                    <Button Style="{StaticResource Link}" Padding="0" VerticalAlignment="Center" Content="Windows 存储设置" Click="OnStorage" ToolTip="打开系统设置里的存储页面"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}">
+                    <Path Style="{StaticResource Spinner}"/>
+                    <TextBlock Text="{Binding Progress}" VerticalAlignment="Center" Style="{StaticResource Muted}"/>
+                </StackPanel>
+            </Grid>
         </DockPanel>
     </Grid>
 </UserControl>

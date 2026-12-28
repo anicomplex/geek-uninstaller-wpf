@@ -10,114 +10,121 @@ public sealed record JunkFile(string Path, long Size, long Written);
 public sealed class JunkGroup
 {
     public required string Id { get; init; }
+    public required string Section { get; init; }
     public required string Title { get; init; }
     public required string Detail { get; init; }
     /// <summary>删掉后没有影响，默认勾选。</summary>
     public bool Recommended { get; init; }
-    public IReadOnlyList<string> Folders { get; init; } = [];
+    /// <summary>具体位置和各自的大小。</summary>
+    public IReadOnlyList<string> Contents { get; init; } = [];
     public IReadOnlyList<JunkFile> Files { get; init; } = [];
     public IReadOnlyList<string> EmptyFolders { get; init; } = [];
     public long Size { get; init; }
+    /// <summary>个数；由 Windows 组件清理的不知道个数，为 0。</summary>
     public long Count { get; init; }
+    public string Unit { get; init; } = "个文件";
     /// <summary>现在不能清理的原因，为空表示可以清理。</summary>
     public string Blocked { get; init; } = "";
+
+    internal Func<string>? Check { get; init; }
+    /// <summary>不是逐个删文件的项目：执行清理，返回释放的字节数，失败时为 -1。</summary>
+    internal Func<CancellationToken, Action<int>, long>? Run { get; init; }
 }
 
 public sealed record JunkResult(long Freed, long Deleted, long Skipped, IReadOnlyList<string> Problems);
 
-/// <summary>系统垃圾清理。只处理下面写明的位置，不按扩展名全盘查找，也不碰聊天软件的数据。</summary>
+/// <summary>系统垃圾清理。只处理 <see cref="JunkRules"/> 写明的位置，不按扩展名全盘查找。</summary>
 public sealed class JunkCleaner(SystemLayout layout)
 {
-    /// <summary>与 Windows 磁盘清理一致：临时文件 7 天没有改动才算垃圾。</summary>
-    private static readonly TimeSpan Week = TimeSpan.FromDays(7);
-
-    /// <param name="ByItem">把根目录下的每一项当作整体，里面有任何较新的内容或正在运行的程序就整个保留。</param>
-    private sealed record Root(string Path, Func<string, bool>? Name = null, bool Deep = true, TimeSpan Age = default, bool ByItem = false, bool RemoveFolders = false);
-
-    private sealed record Rule(string Id, string Title, string Detail, bool Recommended, IReadOnlyList<Root> Roots, string? Process = null, bool IsUpdate = false);
+    /// <summary>分类，按显示顺序。</summary>
+    public static IReadOnlyList<string> Sections => JunkRules.Sections;
 
     internal Func<IReadOnlyList<RunningProcess>> Processes { get; init; } = ProcessService.GetProcesses;
     internal Func<IReadOnlyList<string>> PendingFiles { get; init; } = ReadPendingFiles;
     internal Func<bool> UpdatePending { get; init; } = IsUpdatePending;
     internal Func<(long Bytes, long Count)> RecycleBin { get; init; } = VerifiedDelete.RecycleBin;
     internal Func<bool> EmptyRecycleBin { get; init; } = VerifiedDelete.EmptyRecycleBin;
+    internal Action ClearRecent { get; init; } = VerifiedDelete.ClearRecentDocuments;
+    internal Func<string, CancellationToken, long> Measure { get; init; } = VolumeCaches.Measure;
+    internal Func<string, CancellationToken, Action<int>, long> Purge { get; init; } = VolumeCaches.Purge;
+    internal RegistryKeyRef Explorer { get; init; } = new(RegistryHive.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer");
     /// <summary>运行 net.exe，返回退出码。</summary>
     internal Func<string, string, int> Net { get; init; } = (verb, service) => SystemTool.Run("net.exe", verb, service);
+    /// <summary>小于这个大小的缓存不值得列出来。</summary>
+    internal long Negligible { get; init; } = 100 * 1024;
 
-    private IEnumerable<Rule> Rules()
+    /// <summary>只读。没有内容的分类不返回；每完成一类就通过 <paramref name="found"/> 交给界面。</summary>
+    public List<JunkGroup> Scan(IProgress<string>? progress = null, Action<JunkGroup>? found = null, CancellationToken ct = default)
     {
-        string W(string p) => Path.Combine(layout.Windows, p);
-        string L(string p) => Path.Combine(layout.Local, p);
-        string Low(string p) => Path.Combine(layout.LocalLow, p);
-        static bool Dump(string name) => name.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase);
-        Root Temp(string path) => new(path, Age: Week, ByItem: true, RemoveFolders: true);
-        string[] reports = ["ReportArchive", "ReportQueue", "Temp"];
+        var groups = new List<JunkGroup>();
+        void Add(JunkGroup group) { groups.Add(group); found?.Invoke(group); }
 
-        yield return new("temp-user", "用户临时文件", "软件和安装包留下的临时文件，只清理 7 天内没有改动过的。", true, [Temp(L("Temp"))]);
-        yield return new("temp-windows", "Windows 临时文件", "系统和服务留下的临时文件，只清理 7 天内没有改动过的。", true, [Temp(W("Temp"))]);
-        yield return new("reports", "错误报告", "程序出错时 Windows 生成的报告。", true,
-            reports.SelectMany(r => new[] { Path.Combine(layout.ProgramData, @"Microsoft\Windows\WER", r), L($@"Microsoft\Windows\WER\{r}") }).Select(p => new Root(p, RemoveFolders: true)).ToList());
-        yield return new("logs", "Windows 更新旧日志", "已经归档的组件日志，7 天以前的。", true,
-            [new(W(@"Logs\CBS"), n => n.StartsWith("CbsPersist_", StringComparison.OrdinalIgnoreCase), Deep: false, Age: Week)]);
-
-        foreach (var (name, folder, process) in new[]
-        {
-            ("Chrome", @"Google\Chrome\User Data", "chrome.exe"), ("Edge", @"Microsoft\Edge\User Data", "msedge.exe"), ("Brave", @"BraveSoftware\Brave-Browser\User Data", "brave.exe"),
-            ("Vivaldi", @"Vivaldi\User Data", "vivaldi.exe"), ("QQ 浏览器", @"Tencent\QQBrowser\User Data", "QQBrowser.exe"), ("360 极速浏览器", @"360Chrome\Chrome\User Data", "360chrome.exe"),
-        })
-        {
-            // 有 Preferences 的才是用户配置目录
-            var profiles = FileTree.Directories(L(folder)).Where(d => !FileTree.IsLink(d) && File.Exists(Path.Combine(d.FullName, "Preferences")));
-            yield return Browser(name, process, profiles.SelectMany(d => new[] { "Cache", "Code Cache", "GPUCache" }.Select(c => Path.Combine(d.FullName, c))));
-        }
-        yield return Browser("Firefox", "firefox.exe", FileTree.Directories(L(@"Mozilla\Firefox\Profiles")).Where(d => !FileTree.IsLink(d)).Select(d => Path.Combine(d.FullName, "cache2")));
-
-        yield return new("shader", "显卡着色器缓存", "删除后会自动重建，但游戏第一次启动会变慢或短暂卡顿。", false,
-            new[] { L("D3DSCache"), L(@"NVIDIA\DXCache"), L(@"NVIDIA\GLCache"), Low(@"NVIDIA\PerDriverVersion\DXCache"), L(@"AMD\DxCache"), L(@"AMD\DxcCache"), L(@"AMD\GLCache"), Low(@"Intel\ShaderCache") }.Select(p => new Root(p)).ToList());
-        yield return new("dumps", "崩溃和蓝屏转储", "排查蓝屏、程序崩溃时要用，没有这类问题可以清理。", false,
-            [new(L("CrashDumps"), Dump), new(W("Minidump"), Dump), new(W("LiveKernelReports"), Dump), new(layout.Windows, n => n.Equals("MEMORY.DMP", StringComparison.OrdinalIgnoreCase), Deep: false)]);
-        yield return new("update", "Windows 更新下载文件", "更新安装后留下的下载文件。还没装完的更新需要重新下载。清理时会暂停 Windows 更新服务。", false,
-            [new(W(@"SoftwareDistribution\Download"), RemoveFolders: true)], IsUpdate: true);
-
-        static Rule Browser(string name, string process, IEnumerable<string> folders) =>
-            new("browser-" + process, name + " 缓存", "网页图片、脚本等缓存。不影响登录状态、密码、历史记录和书签，之后第一次打开网页会慢一点。", true, folders.Select(f => new Root(f)).ToList(), process);
-    }
-
-    /// <summary>只读。没有内容的分类不返回。</summary>
-    public List<JunkGroup> Scan(IProgress<string>? progress = null, CancellationToken ct = default)
-    {
         var running = Processes();
         var busy = running.Select(p => p.Path).Concat(PendingFiles()).Append(Compat.ProcessPath).ToList();
-        var groups = new List<JunkGroup>();
-        foreach (var rule in Rules())
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        progress?.Report("正在查找软件缓存…");
+        foreach (var rule in new JunkRules(layout, IsRunning, UpdatePending).All())
         {
+            ct.ThrowIfCancellationRequested();
             progress?.Report($"正在扫描{rule.Title}…");
-            var (files, folders) = (new List<JunkFile>(), new List<string>());
-            var roots = rule.Roots.Select(r => r with { Path = PathUtil.Normalize(r.Path) ?? "" }).Where(r => r.Path.Length > 0 && VerifiedDelete.IsRealFolder(r.Path)).ToList();
-            foreach (var root in roots) Collect(root, busy, files, folders, ct);
-            if (files.Count == 0) continue;
-            groups.Add(new JunkGroup
+            if (rule.Id == "shortcuts")
             {
-                Id = rule.Id, Title = rule.Title, Detail = rule.Detail, Recommended = rule.Recommended, Blocked = Blocker(rule, running),
-                Folders = roots.Select(r => r.Path).Where(p => files.Any(f => PathUtil.IsInside(f.Path, p))).ToList(),
-                Files = files, EmptyFolders = folders, Size = files.Sum(f => f.Size), Count = files.Count,
-            });
+                if (BrokenShortcuts() is { Count: > 0 } links)
+                    Add(Group(rule, links.Select(l => l.File).ToList(), [], links.Select(l => $"{l.File.Path} → {l.Target}"), "个快捷方式"));
+                continue;
+            }
+            var (files, folders, contents) = (new List<JunkFile>(), new List<string>(), new List<string>());
+            foreach (var root in rule.Roots.Select(r => r with { Path = PathUtil.Normalize(r.Path) ?? "" }).Where(r => r.Path.Length > 0 && VerifiedDelete.IsRealFolder(r.Path) && seen.Add(r.Path + "|" + r.Deep)))
+            {
+                var start = files.Count;
+                Collect(root, busy, files, folders, ct);
+                var own = files.Skip(start).ToList();
+                if (own.Count == 0) continue;
+                contents.Add($"{root.Path}（{Format(own.Sum(f => f.Size))}）");
+                // 临时文件夹里什么都有，列出最大的几项
+                if (root.ByItem && rule.Roots.Count == 1)
+                    contents.AddRange(own.GroupBy(f => f.Path.Substring(root.Path.Length + 1).Split('\\')[0], f => f.Size).Select(g => (g.Key, Size: g.Sum())).OrderByDescending(g => g.Size).Take(8).Select(g => $"    {g.Key}（{Format(g.Size)}）"));
+            }
+            if (files.Count > 0 && files.Sum(f => f.Size) >= Negligible) Add(Group(rule, files, folders, contents, "个文件"));
         }
+
         progress?.Report("正在查看回收站…");
         if (RecycleBin() is { Count: > 0 } bin)
-            groups.Add(new JunkGroup { Id = "bin", Title = "回收站", Detail = "清空所有磁盘的回收站。通过净卸删除、还留在回收站里的残留文件，清空后也不能再从恢复中心还原。", Size = bin.Bytes, Count = bin.Count });
+            Add(new JunkGroup
+            {
+                Id = "bin", Section = JunkRules.System, Title = "回收站", Detail = "清空所有磁盘的回收站。通过净卸删除、还留在回收站里的残留文件，清空后也不能再从恢复中心还原。",
+                Size = bin.Bytes, Count = bin.Count, Run = (_, _) => EmptyRecycleBin() ? bin.Bytes : -1,
+            });
+        foreach (var trace in Traces()) Add(trace);
+
+        var rules = new JunkRules(layout, IsRunning, UpdatePending);
+        foreach (var (key, title, detail, recommended, isUpdate) in JunkRules.Handlers)
+        {
+            ct.ThrowIfCancellationRequested();
+            progress?.Report($"正在扫描{title}…");
+            var size = Measure(key, ct);
+            if (size < Math.Max(1, Negligible)) continue;
+            Func<string>? check = isUpdate ? rules.CheckUpdate : null;
+            Add(new JunkGroup
+            {
+                Id = "windows-" + key, Section = JunkRules.System, Title = title, Detail = detail, Recommended = recommended, Size = size,
+                Check = check, Blocked = check?.Invoke() ?? "", Run = (token, percent) => Purge(key, token, percent),
+            });
+        }
         return groups;
     }
 
-    private string Blocker(Rule rule, IReadOnlyList<RunningProcess> running)
-    {
-        bool Runs(string name) => running.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        if (rule.Process is { } process && Runs(process)) return "浏览器正在运行（可能在后台），完全退出后重新扫描";
-        if (rule.IsUpdate && (Runs("TiWorker.exe") || UpdatePending())) return "有更新正在安装或等待重启，完成后再清理";
-        return "";
-    }
+    private static string Format(long bytes) => bytes > 0 ? PathUtil.FormatSize(bytes) : "0 B";
 
-    private static void Collect(Root root, List<string> busy, List<JunkFile> files, List<string> folders, CancellationToken ct)
+    private bool IsRunning(string name) => Processes().Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+    private static JunkGroup Group(JunkRule rule, IReadOnlyList<JunkFile> files, IReadOnlyList<string> folders, IEnumerable<string> contents, string unit) => new()
+    {
+        Id = rule.Id, Section = rule.Section, Title = rule.Title, Detail = rule.Detail, Recommended = rule.Recommended, Check = rule.Check, Blocked = rule.Check?.Invoke() ?? "",
+        Files = files, EmptyFolders = folders, Contents = contents.ToList(), Size = files.Sum(f => f.Size), Count = files.Count, Unit = unit,
+    };
+
+    private static void Collect(JunkRoot root, List<string> busy, List<JunkFile> files, List<string> folders, CancellationToken ct)
     {
         var limit = DateTime.UtcNow - root.Age;
         // 解压出来的文件修改时间可能很早，所以创建时间也要看。
@@ -127,7 +134,7 @@ public sealed class JunkCleaner(SystemLayout layout)
             foreach (var item in items)
             {
                 ct.ThrowIfCancellationRequested();
-                if (item is FileInfo file) files.Add(new(file.FullName, file.Length, file.LastWriteTimeUtc.ToFileTimeUtc()));
+                if (item is FileInfo file) files.Add(ToJunk(file));
                 else if (root.RemoveFolders) folders.Add(item.FullName);
             }
         }
@@ -146,27 +153,79 @@ public sealed class JunkCleaner(SystemLayout layout)
         Add(FileTree.Walk(root.Path, maxDepth: root.Deep ? int.MaxValue : 0).Where(i => i is DirectoryInfo || ((root.Name?.Invoke(i.Name) ?? true) && Old(i))));
     }
 
-    /// <summary>直接删除，不进回收站。</summary>
+    private static JunkFile ToJunk(FileInfo file) => new(file.FullName, file.Length, file.LastWriteTimeUtc.ToFileTimeUtc());
+
+    // ---- 快捷方式和使用痕迹 ----
+
+    private List<(JunkFile File, string Target)> BrokenShortcuts() => ShellLink.RunSta(() =>
+    {
+        var result = new List<(JunkFile, string)>();
+        foreach (var file in layout.StartMenus.Concat(layout.Desktops).Select(p => PathUtil.Normalize(p) ?? "").Where(VerifiedDelete.IsRealFolder).SelectMany(p => FileTree.Walk(p)).OfType<FileInfo>())
+        {
+            if (!file.Extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase) || ShellLink.Read(file.FullName) is not { } link) continue;
+            if (PathUtil.Normalize(link.Target) is not { } target || File.Exists(target) || Directory.Exists(target)) continue;
+            // 移动硬盘没插、网络断开时目标也会找不到；系统目录里的由 Windows 管理。
+            if (PathUtil.IsInside(target, layout.Windows) || !IsFixedDrive(target)) continue;
+            result.Add((ToJunk(file), target));
+        }
+        return result;
+    });
+
+    private static bool IsFixedDrive(string path)
+    {
+        try { return new DriveInfo(path.Substring(0, 2)) is { DriveType: DriveType.Fixed, IsReady: true }; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    }
+
+    private IEnumerable<JunkGroup> Traces()
+    {
+        var recent = FileTree.Children(Path.Combine(layout.Roaming, @"Microsoft\Windows\Recent")).OfType<FileInfo>().Where(f => f.Extension.Equals(".lnk", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (recent.Count > 0)
+            yield return new JunkGroup
+            {
+                Id = "recent", Section = JunkRules.Traces, Title = "最近打开的文件记录", Detail = "开始菜单、任务栏右键菜单和资源管理器里显示的最近使用记录。只清记录，不删除文件本身。",
+                Size = recent.Sum(f => f.Length), Count = recent.Count, Unit = "条记录", Run = (_, _) => { ClearRecent(); return 0; },
+            };
+        var keys = new[] { "RunMRU", "TypedPaths" }.Select(n => Explorer with { Path = Explorer.Path + "\\" + n }).ToList();
+        var count = keys.Sum(k => { using var key = k.Open(); return key?.GetValueNames().Count(n => n.Length > 0 && n != "MRUList") ?? 0; });
+        if (count > 0)
+            yield return new JunkGroup
+            {
+                Id = "typed", Section = JunkRules.Traces, Title = "运行和地址栏输入记录", Detail = "在“运行”对话框和资源管理器地址栏里输入过的内容。", Count = count, Unit = "条记录",
+                Run = (_, _) =>
+                {
+                    foreach (var k in keys)
+                    {
+                        using var key = k.Open(writable: true);
+                        foreach (var name in key?.GetValueNames() ?? []) key!.DeleteValue(name, false);
+                    }
+                    return 0;
+                },
+            };
+    }
+
+    // ---- 清理 ----
+
+    /// <summary>直接删除，不进回收站。中途停止时返回已经完成的部分。</summary>
     public JunkResult Clean(IReadOnlyList<JunkGroup> groups, IProgress<string>? progress = null, CancellationToken ct = default)
     {
         long freed = 0, deleted = 0, skipped = 0;
         var problems = new List<string>();
-        var rules = Rules().ToDictionary(r => r.Id);
         foreach (var group in groups)
         {
             if (ct.IsCancellationRequested) break;
             progress?.Report($"正在清理{group.Title}…");
-            if (group.Id == "bin")
+            // 确认期间软件可能又打开了，更新也可能开始安装
+            if (group.Check?.Invoke() is { Length: > 0 } blocked) { problems.Add($"{group.Title}：{blocked}"); continue; }
+            if (group.Run is { } run)
             {
-                if (EmptyRecycleBin()) (freed, deleted) = (freed + group.Size, deleted + group.Count);
-                else problems.Add("回收站没有清空");
+                var bytes = run(ct, percent => progress?.Report($"正在清理{group.Title}… {percent}%"));
+                if (bytes < 0) problems.Add($"{group.Title}：没有清理完");
+                else (freed, deleted) = (freed + bytes, deleted + group.Count);
                 continue;
             }
-            // 确认期间浏览器可能又打开了，更新也可能开始安装
-            var rule = rules[group.Id];
-            if (Blocker(rule, Processes()) is { Length: > 0 } blocked) { problems.Add($"{group.Title}：{blocked}"); continue; }
             // 2 = 服务本来就没有运行
-            var stop = rule.IsUpdate ? Net("stop", "wuauserv") : 2;
+            var stop = group.Id == "update" ? Net("stop", "wuauserv") : 2;
             try
             {
                 if (stop is not (0 or 2)) { problems.Add($"{group.Title}：Windows 更新服务停不下来，没有清理"); continue; }
@@ -181,7 +240,8 @@ public sealed class JunkCleaner(SystemLayout layout)
             }
             finally { if (stop != 2) Net("start", "wuauserv"); }
         }
-        Log.Info($"垃圾清理：{string.Join("、", groups.Select(g => g.Title))}；释放 {(freed > 0 ? PathUtil.FormatSize(freed) : "0 B")}，删除 {deleted} 个，跳过 {skipped} 个" + string.Concat(problems.Select(p => "；" + p)));
+        if (ct.IsCancellationRequested) problems.Add("已停止，后面的没有清理");
+        Log.Info($"垃圾清理：{string.Join("、", groups.Select(g => g.Title))}；释放 {Format(freed)}，删除 {deleted} 个，跳过 {skipped} 个" + string.Concat(problems.Select(p => "；" + p)));
         return new(freed, deleted, skipped, problems);
     }
 
