@@ -42,6 +42,19 @@ public partial class AppPage : UserControl
         if (!Vm.Loaded && !Vm.IsLoading) await Vm.LoadAsync();
     }
 
+    private void OnClearSearch(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Clear();
+        SearchBox.Focus();
+    }
+
+    private void OnSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || SearchBox.Text.Length == 0) return;
+        SearchBox.Clear();
+        e.Handled = true;
+    }
+
     // ---- 列表交互 ----
 
     private void OnHeaderClick(object sender, RoutedEventArgs e)

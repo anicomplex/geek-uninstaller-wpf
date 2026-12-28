@@ -67,7 +67,9 @@ try {
     $search.SetValue('UI Check Demo')
     [void](Find $window $A::NameProperty 'UI Check Demo')
     Shot 'Search'
-    $search.SetValue('')
+    (Find $window $A::NameProperty '清除搜索').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep 1
+    if ($search.Current.Value) { throw '点了清除按钮，搜索框里还有文字' }
     Start-Sleep 1
 
     foreach ($page in 'NavDesktop', 'NavStore', 'NavRogue', 'NavStartup', 'NavForce', 'NavMonitor', 'NavRecovery', 'NavReport', 'NavSettings') {

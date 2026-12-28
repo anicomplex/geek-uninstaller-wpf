@@ -18,11 +18,15 @@
         <DockPanel Margin="0,0,0,12">
             <Button x:Name="ExportButton" DockPanel.Dock="Right" Margin="8,0,0,0" Content="导出清单" Click="OnExport"/>
             <Button DockPanel.Dock="Right" Margin="8,0,0,0" Content="刷新" Click="OnRefresh" ToolTip="F5"/>
-            <Grid Width="340" HorizontalAlignment="Left">
-                <TextBox x:Name="SearchBox" Height="34" Padding="32,0,8,0" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=120}" AutomationProperties.Name="搜索程序"/>
+            <Grid>
+                <TextBox x:Name="SearchBox" Height="34" Padding="32,0,34,0" PreviewKeyDown="OnSearchKeyDown" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=120}" AutomationProperties.Name="搜索程序"/>
                 <Path Style="{StaticResource Icon}" Width="15" Height="15" HorizontalAlignment="Left" Margin="11,0,0,0" Data="{StaticResource IconSearch}" Stroke="{DynamicResource TextMuted}" IsHitTestVisible="False"/>
                 <TextBlock Text="搜索名称或厂商" Margin="35,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" IsHitTestVisible="False"
                            Visibility="{Binding Text, ElementName=SearchBox, Converter={StaticResource NotEmptyVis}, ConverterParameter=Invert}"/>
+                <Button x:Name="ClearSearch" Style="{StaticResource Link}" Width="26" MinHeight="26" Height="26" Padding="0" Margin="0,0,4,0" HorizontalAlignment="Right" IsTabStop="False"
+                        Click="OnClearSearch" ToolTip="清除（Esc）" AutomationProperties.Name="清除搜索" Visibility="{Binding Text, ElementName=SearchBox, Converter={StaticResource NotEmptyVis}}">
+                    <Path Style="{StaticResource Icon}" Width="12" Height="12" Data="{StaticResource IconClear}" Stroke="{DynamicResource TextMuted}"/>
+                </Button>
             </Grid>
         </DockPanel>
 
