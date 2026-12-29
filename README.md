@@ -4,6 +4,17 @@
 
 在 [Releases](https://github.com/anicomplex/geek-uninstaller-wpf/releases) 下载。exe 没有数字签名，首次运行时 SmartScreen 可能会提示，点“更多信息 → 仍要运行”。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/apps-dark.png">
+  <img src="docs/images/apps-light.png" alt="软件列表：名称、厂商、版本、大小、安装日期、最近使用时间和次数">
+</picture>
+
+| 批量卸载 | 垃圾清理 |
+|---|---|
+| ![批量卸载确认窗口](docs/images/batch.png) | ![垃圾清理页](docs/images/junk.png) |
+| **启动项** | **主题** |
+| ![启动项页](docs/images/startup.png) | ![设置页的主题选择](docs/images/settings.png) |
+
 ## 功能
 
 | | |
@@ -63,6 +74,8 @@
 安装 .NET 10 SDK（只用于编译）后运行 `build.ps1`，结果是 `dist\PureUninstaller.exe`。也可以用 Visual Studio 2026 打开 `PureUninstaller.slnx`。
 
 测试：`dotnet run --project tests/PureUninstaller.Tests`。测试使用临时目录和随机命名的注册表键、服务和计划任务，结束后删除，不会改动已安装的程序。服务、计划任务和回收站相关的测试需要管理员权限，在 Wine 下跳过。GitHub Actions 上还会真的安装 gsudo 和 Notepad++，备份、卸载、还原，再核对文件、权限和注册表；本机不设置 `PU_TEST_MSI`、`PU_TEST_NSIS` 就不会运行。设置 `PU_TEST_CLEAN` 会真的清理当前电脑的垃圾，不要在自己的电脑上设置。
+
+上面的截图由 `tests/screenshots.ps1` 在 GitHub Actions 上拍摄，界面有变化时手动运行“截图”工作流即可更新。
 
 推送到 `main` 后，GitHub Actions 在 Windows 上编译、运行测试，并逐页打开界面截图检查（`tests/ui-check.ps1`）。全部通过后，如果 `Directory.Build.props` 里的版本号还没发布过，就用 `CHANGELOG.md` 里对应的一节自动发布新版本。
 

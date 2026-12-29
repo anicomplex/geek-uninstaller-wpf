@@ -79,7 +79,6 @@ foreach ($name in $usage.Keys) {
 }
 
 # ---- 启动项和垃圾 ----
-Set-ItemProperty "HKCU:\$cv\Run" 'Everything' "`"$env:ProgramFiles\Everything\Everything.exe`" -startup"
 Set-ItemProperty "HKCU:\$cv\Run" 'KeePassXC' "`"$env:ProgramFiles\KeePassXC\KeePassXC.exe`" --minimized"
 function Junk($path, [double]$mb) {
     New-Item -ItemType Directory -Force (Split-Path $path) | Out-Null
@@ -127,6 +126,8 @@ function Take($file) {
     Start-Sleep -Milliseconds 600
     $r = New-Object Shot+RECT
     [void][Shot]::DwmGetWindowAttribute($handle, 9, [ref]$r, 16)
+    # 最外圈是半透明的窗口边框，会透出桌面
+    $r.L += 2; $r.T += 2; $r.R -= 2; $r.B -= 2
     $bitmap = New-Object System.Drawing.Bitmap(($r.R - $r.L), ($r.B - $r.T))
     $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
     $graphics.CopyFromScreen($r.L, $r.T, 0, 0, $bitmap.Size)
@@ -160,7 +161,7 @@ Take 'junk'
 Go 'NavStartup' 6
 Take 'startup'
 Go 'NavDesktop' 2
-$shown | Where-Object { $_.DisplayName -match '^(VLC|Audacity|SumatraPDF)' } | ForEach-Object { Check $_.DisplayName }
+$shown | Where-Object { $_.DisplayName -match '^(Audacity|CMake|KeePassXC)' } | ForEach-Object { Check $_.DisplayName }
 Start-Sleep 1
 (Find $window $A::AutomationIdProperty 'BatchButton').GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 Start-Sleep 2
