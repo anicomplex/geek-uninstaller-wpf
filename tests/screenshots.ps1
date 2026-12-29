@@ -68,14 +68,14 @@ New-Item -Force $assist | Out-Null
 $usage = @{ 'Google Chrome' = 0, 412; 'Mozilla Firefox' = 9, 37; 'Notepad' = 1, 96; 'Everything' = 0, 158; 'VLC' = 12, 23; '7-Zip' = 5, 41; 'KeePassXC' = 2, 64; 'Audacity' = 214, 3; 'SumatraPDF' = 46, 12 }
 $paths = @{ 'Google Chrome' = 'Google\Chrome\Application\chrome.exe'; 'Mozilla Firefox' = 'Mozilla Firefox\firefox.exe'; 'Notepad' = 'Notepad++\notepad++.exe'; 'Everything' = 'Everything\Everything.exe'; 'VLC' = 'VideoLAN\VLC\vlc.exe'; '7-Zip' = '7-Zip\7zFM.exe'; 'KeePassXC' = 'KeePassXC\KeePassXC.exe'; 'Audacity' = 'Audacity\Audacity.exe'; 'SumatraPDF' = 'SumatraPDF\SumatraPDF.exe' }
 foreach ($name in $usage.Keys) {
-    $exe = Join-Path $env:ProgramFiles $paths[$name]
-    if (!(Test-Path $exe)) { Write-Host "没有找到 $exe"; continue }
+    $target = Join-Path $env:ProgramFiles $paths[$name]
+    if (!(Test-Path $target)) { Write-Host "没有找到 $target"; continue }
     $days, $count = $usage[$name]
     $data = New-Object byte[] 72
     [BitConverter]::GetBytes([int]$count).CopyTo($data, 4)
     [BitConverter]::GetBytes([int](90000 + $count * 41000)).CopyTo($data, 12)
     [BitConverter]::GetBytes((Get-Date).AddDays(-$days).AddMinutes(-25).ToFileTimeUtc()).CopyTo($data, 60)
-    Set-ItemProperty $assist (Rot13 $exe) $data
+    Set-ItemProperty $assist (Rot13 $target) $data
 }
 
 # ---- 启动项和垃圾 ----
