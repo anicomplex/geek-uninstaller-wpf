@@ -77,3 +77,7 @@ src/PureUninstaller.Core   枚举、卸载、残留扫描、规则检测、垃�
 src/PureUninstaller        WPF 界面
 tests/PureUninstaller.Tests
 ```
+
+## 许可
+
+[MIT](LICENSE)
