@@ -111,7 +111,7 @@ function Open-App($theme, $light, $dark) {
     $script:window = Find $A::RootElement $A::ProcessIdProperty $process.Id 40
     $script:handle = [IntPtr]$window.Current.NativeWindowHandle
     $scale = [Shot]::GetDpiForWindow($handle) / 96
-    Write-Host "窗口缩放 $scale"
+    Write-Host "窗口缩放 $scale，$($window.Current.Name)，$($window.Current.ClassName)，$($window.Current.BoundingRectangle)"
     $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
     [void][Shot]::SetWindowPos($handle, [IntPtr]::Zero, 60, 0, [int](1080 * $scale), [Math]::Min($area.Height, [int](660 * $scale)), 0x40)
     [void][Shot]::SetForegroundWindow($handle)
@@ -143,6 +143,16 @@ function Check($name) {
     if ($box) { $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle() } else { Write-Host "没有找到复选框 $name" }
 }
 
+# 出错时把整个屏幕缩小后写进日志，方便远程排查
+trap {
+    $full = New-Object System.Drawing.Bitmap(1920, 1080)
+    [System.Drawing.Graphics]::FromImage($full).CopyFromScreen(0, 0, 0, 0, $full.Size)
+    $small = New-Object System.Drawing.Bitmap($full, 960, 540)
+    $stream = New-Object IO.MemoryStream
+    $small.Save($stream, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+    Write-Host "SCREEN:$([Convert]::ToBase64String($stream.ToArray()))"
+    break
+}
 Open-App 'Light' 'pine' 'night-pine'
 Take 'apps-light'
 Go 'NavJunk' 25
