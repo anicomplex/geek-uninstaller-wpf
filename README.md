@@ -1,6 +1,6 @@
 # 净卸 PureUninstaller
 
-类似 Geek Uninstaller 的 Windows 卸载工具，增加了批量卸载和流氓软件一键清理。WPF / .NET Framework 4.8，单个 exe（约 650 KB），需要管理员权限，支持 Windows 10 2004 以上和 Windows 11（x64），这些系统都自带 4.8，不用另装运行库。
+类似 Geek Uninstaller 的 Windows 卸载工具，增加了批量卸载、流氓软件一键清理和系统垃圾清理。WPF / .NET Framework 4.8，单个 exe（约 800 KB），需要管理员权限，支持 Windows 10 2004 以上和 Windows 11（x64），这些系统都自带 4.8，不用另装运行库。
 
 在 [Releases](https://github.com/anicomplex/geek-uninstaller-wpf/releases) 下载。exe 没有数字签名，首次运行时 SmartScreen 可能会提示，点“更多信息 → 仍要运行”。
 
@@ -73,7 +73,7 @@
 ## 目录
 
 ```
-src/PureUninstaller.Core   枚举、卸载、残留扫描、规则检测（无界面依赖）
+src/PureUninstaller.Core   枚举、卸载、残留扫描、规则检测、垃圾清理（无界面依赖）
 src/PureUninstaller        WPF 界面
 tests/PureUninstaller.Tests
 ```
