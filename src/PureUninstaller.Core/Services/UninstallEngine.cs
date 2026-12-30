@@ -81,7 +81,7 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
             try
             {
                 if (!options.FullBackup || job.App is not { Kind: AppKind.Desktop } app) await RunJobAsync(job, options, remover, cancel);
-                else if (await BackUpAsync(job, app, cancel))
+                else if (await BackUpAsync(job, app, options, cancel))
                 {
                     try { await RunJobAsync(job, options, remover, cancel); }
                     finally { await FinishBackupAsync(job, app, options); }
@@ -98,7 +98,7 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
         }
     }
 
-    private async Task<bool> BackUpAsync(UninstallJob job, InstalledApp app, CancellationToken cancel)
+    private async Task<bool> BackUpAsync(UninstallJob job, InstalledApp app, UninstallOptions options, CancellationToken cancel)
     {
         Set(job, JobStatus.Scanning, "正在完整备份…");
         var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -106,8 +106,11 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
         {
             job.Backup = await Task.Run(() =>
             {
+                // 软件还在运行时，复制到的数据可能只写了一半。
+                if (options.KillProcesses) KillAppProcesses(app);
                 var installed = getInstalledApps();
-                return Backups.Create(app, installed, RecordedItems(app, installed), cancel);
+                return Backups.Create(app, installed, RecordedItems(app, installed), cancel,
+                    (done, total) => Set(job, JobStatus.Scanning, $"正在完整备份… {PathUtil.FormatSize(done)} / {PathUtil.FormatSize(total)}"));
             }, cancel);
             Say($"完整备份已就绪：{job.Backup.FileCount} 个文件，用时 {watch.Elapsed.TotalSeconds:0.0} 秒");
             return true;

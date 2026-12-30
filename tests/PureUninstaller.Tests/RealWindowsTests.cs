@@ -240,8 +240,14 @@ public class RealWindowsTests
             var cut = sddl.IndexOf('(');
             return cut < 0 ? sddl : sddl[..cut] + string.Join(")(", sddl[cut..].Trim('(', ')').Split([")("], StringSplitOptions.None).OrderBy(r => r.StartsWith("D;") || r.StartsWith("XD;") ? 0 : 1).ThenBy(r => r, StringComparer.Ordinal));
         }
+        static string Hash(string file)
+        {
+            using var hash = System.Security.Cryptography.SHA256.Create();
+            using var stream = File.OpenRead(file);
+            return BitConverter.ToString(hash.ComputeHash(stream));
+        }
         SortedDictionary<string, string> Snapshot() => new(FileTree.Walk(folder).OfType<FileInfo>().ToDictionary(f => f.FullName,
-            f => $"{f.Length}|{f.LastWriteTimeUtc:o}|{f.Attributes & (FileAttributes.ReadOnly | FileAttributes.Hidden)}|{Rules(f)}"));
+            f => $"{Hash(f.FullName)}|{f.Length}|{f.CreationTimeUtc:o}|{f.LastWriteTimeUtc:o}|{f.Attributes & (FileAttributes.ReadOnly | FileAttributes.Hidden)}|{Rules(f)}"));
         var before = Snapshot();
         var packages = ExternalPackages.List().Where(p => PathUtil.SameOrInside(p.Folder, folder)).ToList();
         output.WriteLine("右键菜单组件：" + string.Join("；", packages));

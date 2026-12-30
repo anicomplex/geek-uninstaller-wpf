@@ -42,7 +42,7 @@ public partial class RecoveryPage : UserControl
         if (EntryOf(sender) is not { Saved: { } saved } row) return;
         if (AppBackupStore.Problem(saved) is { } problem) { MessageWindow.Show(Owner, "现在不能还原", problem + "。"); return; }
         var missing = saved.Missing.Count == 0 ? "" : $"\n\n卸载时还有 {saved.Missing.Count} 处变化不在备份里，还原后如果不能用，需要重新安装：\n{string.Join("\n", saved.Missing.Take(4))}";
-        if (!MessageWindow.Confirm(Owner, $"还原“{saved.Name}”？", "会把程序文件、数据、快捷方式和注册表信息放回卸载之前的位置。已经存在的文件和设置不会覆盖。" + missing, "还原")) return;
+        if (!MessageWindow.Confirm(Owner, $"还原“{saved.Name}”？", "会把程序文件、数据、快捷方式和注册表信息放回卸载之前的位置。已经存在的文件和设置不会覆盖，只有被卸载程序改写、之后没再变动的文件会换回原来的内容。" + missing, "还原")) return;
         var result = await _vm.RunAsync($"正在还原 {saved.Name}…", () => RecoveryCenter.Default.RestoreApp(AppBackupStore.Default, row.Entry));
         if (result is not null)
         {

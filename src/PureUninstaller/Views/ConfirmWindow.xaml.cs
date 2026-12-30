@@ -21,7 +21,7 @@ public partial class ConfirmWindow : Window
         Backup.IsChecked = App.Settings.FullBackup;
     }
 
-    private static string BackupNote => "完整备份会占用和软件差不多的空间，"
+    private static string BackupNote => "完整备份会先复制一份，占用和软件差不多的空间，"
         + (App.Settings.BackupDays == 0 ? "一直保留到你删除。" : $"{App.Settings.BackupDays} 天后自动删除。") + "备份做不完整的软件不会卸载。";
 
     /// <summary>卸载单个程序前的选项。设置为不询问时直接返回默认选择。</summary>

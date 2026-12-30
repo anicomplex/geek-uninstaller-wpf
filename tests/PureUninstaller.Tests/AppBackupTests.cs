@@ -94,6 +94,148 @@ public class AppBackupTests
         File.SetAttributes(files[2], FileAttributes.Normal);
     }
 
+    private static string Sha256(string file)
+    {
+        using var hash = System.Security.Cryptography.SHA256.Create();
+        return BitConverter.ToString(hash.ComputeHash(File.ReadAllBytes(file)));
+    }
+
+    /// <summary>不重建文件，直接改写原来的内容。长度可以不变。</summary>
+    private static void Overwrite(string file, bool sameLength)
+    {
+        File.SetAttributes(file, FileAttributes.Normal);
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        var junk = Enumerable.Repeat((byte)'#', sameLength ? (int)stream.Length : 4096).ToArray();
+        stream.Write(junk, 0, junk.Length);
+    }
+
+    /// <summary>卸载程序先把文件原地改写再删除，还原后必须和卸载前逐字节一致。</summary>
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task Files_rewritten_before_deletion_come_back_identical(bool sameLength)
+    {
+        using var box = new Sandbox();
+        var (app, dir, files, keys) = Install(box);
+        files.Add(box.MakeFile(Path.Combine(dir, "config.ini"), "[user]\nname=原来的设置"));
+        files.Add(box.MakeFile(Path.Combine(box.Layout.Roaming, app.Name, "数据", "library.db"), new string('d', 100_000)));
+        var created = new DateTime(2020, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+        File.SetCreationTimeUtc(files[1], created);
+        File.SetLastWriteTimeUtc(files[1], created.AddDays(1));
+        var keepsCreation = File.GetCreationTimeUtc(files[1]) == created; // Wine 不保存创建时间
+        var before = files.ToDictionary(f => f, Sha256);
+        var store = Store(box);
+        var job = new UninstallJob { App = app };
+        await Engine(box, store, new Uninstaller(() =>
+        {
+            foreach (var file in files) Overwrite(file, sameLength);
+            Assert.All(before, f => Assert.NotEqual(f.Value, Sha256(f.Key)));
+            Uninstall(files, keys, dir);
+        })).RunAsync([job], Full, default);
+        Assert.True(job.Status == JobStatus.Succeeded, job.Message);
+        Assert.True(job.Backup!.Settle());
+
+        var saved = Assert.Single(store.Load());
+        Assert.Empty(saved.Missing);
+        var result = store.Restore(saved);
+        Assert.True(result.Ok, string.Join("\n", result.Failed));
+        Assert.All(before, f => Assert.Equal(f.Value, Sha256(f.Key)));
+        if (keepsCreation) Assert.Equal(created, File.GetCreationTimeUtc(files[1]));
+        Assert.Equal(created.AddDays(1), File.GetLastWriteTimeUtc(files[1]));
+        File.SetAttributes(files[2], FileAttributes.Normal);
+    }
+
+    /// <summary>卸载程序改写后留在原处的文件要换回来；之后又有改动的说明有人在用，不覆盖。</summary>
+    [Fact]
+    public async Task Rewritten_files_left_in_place_are_put_back_unless_changed_again()
+    {
+        using var box = new Sandbox();
+        var (app, dir, files, keys) = Install(box);
+        var used = box.MakeFile(Path.Combine(dir, "used.ini"), "old");
+        var before = Sha256(files[3]);
+        var store = Store(box);
+        var job = new UninstallJob { App = app };
+        await Engine(box, store, new Uninstaller(() => { Overwrite(files[3], true); Overwrite(used, false); Uninstall([files[1]], keys); })).RunAsync([job], Full with { AutoClean = false }, default);
+        Assert.True(job.Status == JobStatus.Succeeded, job.Message);
+        Assert.True(job.Backup!.Settle());
+        File.WriteAllText(used, "new");
+        var result = store.Restore(Assert.Single(store.Load()));
+        Assert.True(result.Ok, string.Join("\n", result.Failed));
+        Assert.Equal(before, Sha256(files[3]));
+        Assert.Equal("new", File.ReadAllText(used));
+        File.SetAttributes(files[2], FileAttributes.Normal);
+    }
+
+    /// <summary>卸载没有完成，文件一个没少，但设置已经被改写：备份不能当作没用而丢掉。</summary>
+    [Fact]
+    public async Task Cancelled_uninstall_that_rewrote_settings_keeps_the_backup()
+    {
+        using var box = new Sandbox();
+        var (app, dir, files, _) = Install(box);
+        var log = box.MakeFile(Path.Combine(dir, "run.log"), "1");
+        var before = Sha256(files[3]);
+        var store = Store(box);
+        var job = new UninstallJob { App = app };
+        await Engine(box, store, new Uninstaller(() => File.AppendAllText(log, "2"))).RunAsync([job], Full, default);
+        Assert.Null(job.Backup);
+        Assert.Empty(store.Load());
+
+        job = new UninstallJob { App = app };
+        await Engine(box, store, new Uninstaller(() => Overwrite(files[3], true))).RunAsync([job], Full, default);
+        Assert.Equal(JobStatus.NeedsConfirmation, job.Status);
+        Assert.True(job.Backup!.Settle());
+        Assert.True(store.Restore(Assert.Single(store.Load())).Ok);
+        Assert.Equal(before, Sha256(files[3]));
+        File.SetAttributes(files[2], FileAttributes.Normal);
+    }
+
+    [Fact]
+    public async Task Nothing_is_uninstalled_when_the_disk_is_too_full()
+    {
+        using var box = new Sandbox();
+        var (app, _, files, _) = Install(box);
+        var store = new AppBackupStore(box.Layout, box.Guard, Path.Combine(box.Root, "Full"), protect: false) { RegistryRoots = [new(RegistryHive.CurrentUser, "SOFTWARE")], FreeSpace = _ => 100 << 20 };
+        var runner = new Uninstaller(() => { });
+        var job = new UninstallJob { App = app };
+        await Engine(box, store, runner).RunAsync([job], Full, default);
+        Assert.Equal(JobStatus.Skipped, job.Status);
+        Assert.Contains("空间不够", job.Message);
+        Assert.Equal(0, runner.Calls);
+        Assert.Empty(FileTree.Children(Path.Combine(box.Root, "Full")));
+        File.SetAttributes(files[2], FileAttributes.Normal);
+    }
+
+    [Fact]
+    public async Task Nothing_is_uninstalled_when_a_file_is_locked()
+    {
+        using var box = new Sandbox();
+        var (app, _, files, _) = Install(box);
+        var runner = new Uninstaller(() => { });
+        var job = new UninstallJob { App = app };
+        using (new FileStream(files[3], FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            await Engine(box, Store(box), runner).RunAsync([job], Full, default);
+        Assert.Equal(JobStatus.Skipped, job.Status);
+        Assert.Contains("正在使用", job.Message);
+        Assert.Equal(0, runner.Calls);
+        Assert.Empty(FileTree.Children(Path.Combine(box.Root, "Full")));
+        File.SetAttributes(files[2], FileAttributes.Normal);
+    }
+
+    /// <summary>公共安装缓存里的大文件用硬链接保存，被改写时必须如实说明，不能当作完整备份。</summary>
+    [Fact]
+    public void Linked_installer_that_was_rewritten_is_reported()
+    {
+        using var box = new Sandbox();
+        var (app, dir, files, keys) = Install(box);
+        var intact = box.MakeFile(Path.Combine(box.Layout.Windows, "Installer", "big1.msi"), new string('a', 2 << 20));
+        var altered = box.MakeFile(Path.Combine(box.Layout.Windows, "Installer", "big2.msi"), new string('b', 2 << 20));
+        var store = Store(box);
+        var running = store.Create(app, [], []);
+        Overwrite(altered, true);
+        Uninstall([.. files, intact, altered], keys, dir);
+        var saved = running.Complete();
+        Assert.StartsWith(altered, Assert.Single(saved.Missing));
+        store.Delete(saved);
+    }
+
     [Fact]
     public async Task Nothing_is_uninstalled_when_the_backup_would_be_incomplete()
     {
@@ -163,7 +305,6 @@ public class AppBackupTests
         Assert.Equal("main", File.ReadAllText(files[1]));
         Assert.True(result.Kept > 0);
         File.SetAttributes(files[2], FileAttributes.Normal);
-        // 硬链接的只读属性与备份共用，清理沙盒前一并去掉
         store.Delete(store.Load()[0]);
     }
 
