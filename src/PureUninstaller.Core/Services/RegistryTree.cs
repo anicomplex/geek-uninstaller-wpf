@@ -53,6 +53,8 @@ public sealed class RegistryTree
         @"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", @"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Search",
         @"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Notifications", @"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Group Policy",
         @"HKCU\SOFTWARE\Microsoft\Windows\Shell", @"HKCU\SOFTWARE\Microsoft\SystemCertificates", @"HKCU\SOFTWARE\Classes\Local Settings",
+        // 重启管理器的临时会话，安装或卸载过程中出现，用完就消失。
+        @"HKCU\SOFTWARE\Microsoft\RestartManager", @"HKLM\SOFTWARE\Microsoft\RestartManager",
         // 应用包的登记由系统在注册应用包时写入，见 ExternalPackages。
         @"HKLM\SOFTWARE\Classes\PackagedCom", @"HKCU\SOFTWARE\Classes\PackagedCom", @"HKCU\SOFTWARE\Classes\ActivatableClasses",
         @"HKLM\SOFTWARE\Microsoft\SecurityManager", @"HKLM\SOFTWARE\WOW6432Node\Microsoft\SecurityManager",
@@ -193,6 +195,8 @@ public sealed class RegistryTree
                 foreach (var value in saved.Values)
                     if (!RegistryNative.HasValue(handle, value.Name)) RegistryNative.SetValue(handle, value);
             }
+            // 上级是重启后就消失的临时键，它自己当时也是临时的，不需要还原。
+            catch (IOException e) when (e.HResult == RegistryNative.ChildMustBeVolatile) { Log.Info($"跳过临时注册表项：{saved.Key}"); }
             catch (IOException e) { failed.Add($"{saved.Key}：{e.Message}"); }
             finally { if (handle != IntPtr.Zero) RegistryNative.RegCloseKey(handle); }
         }

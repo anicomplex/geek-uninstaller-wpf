@@ -45,10 +45,13 @@ internal static class RegistryNative
     public static IntPtr Open(IntPtr parent, string path) => RegOpenKeyExW(parent, path, 0, Read | Wow64, out var key) == 0 ? key : IntPtr.Zero;
 
     /// <summary>打开或新建，失败时抛出异常。</summary>
+    /// <summary>ERROR_CHILD_MUST_BE_VOLATILE：临时键下面不能建永久的键。</summary>
+    public const int ChildMustBeVolatile = unchecked((int)0x800703FD);
+
     public static IntPtr Create(IntPtr parent, string path)
     {
         var code = RegCreateKeyExW(parent, path, 0, null, 0, Read | Write | Wow64, IntPtr.Zero, out var key, out _);
-        return code == 0 ? key : throw new IOException(new System.ComponentModel.Win32Exception(code).Message);
+        return code == 0 ? key : throw new IOException(new System.ComponentModel.Win32Exception(code).Message, unchecked((int)0x80070000) | code);
     }
 
     public static List<string> SubKeys(IntPtr key)

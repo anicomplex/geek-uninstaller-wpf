@@ -503,6 +503,18 @@ public class AppBackupTests
     }
 
     [Fact]
+    public void Temporary_registry_keys_are_not_a_restore_failure()
+    {
+        using var box = new Sandbox();
+        var key = box.MakeKey(box.Id);
+        var parent = key with { Path = key.Path + @"\Session" };
+        using (Registry.CurrentUser.CreateSubKey(parent.Path, RegistryKeyPermissionCheck.ReadWriteSubTree, RegistryOptions.Volatile)) { }
+        var normal = key with { Path = key.Path + @"\Normal" };
+        Assert.Empty(RegistryTree.Apply([new SavedKey(parent with { Path = parent.Path + @"\0000" }, []), new SavedKey(normal, [])]));
+        Assert.True(normal.Exists());
+    }
+
+    [Fact]
     public void Registry_file_keeps_every_byte()
     {
         using var box = new Sandbox();
