@@ -34,8 +34,8 @@ public sealed record SavedApp
     public IReadOnlyList<ExternalPackage> Packages { get; init; } = [];
     /// <summary>卸载程序删掉、但不在备份里的文件。</summary>
     public IReadOnlyList<string> Missing { get; init; } = [];
-    /// <summary>被卸载程序改写后留在原处的文件，和它们当时的样子。还原时只有样子没再变过才换回来。</summary>
-    public IReadOnlyList<(string Path, long Length, DateTime Time)> Rewritten { get; init; } = [];
+    /// <summary>被卸载程序改写后留在原处的文件，和它们当时的 SHA-256。还原时只有内容没再变过才换回来。</summary>
+    public IReadOnlyList<(string Path, string Hash)> Rewritten { get; init; } = [];
     public int FileCount { get; init; }
     public long SizeBytes { get; init; }
     public int KeyCount { get; init; }
@@ -61,7 +61,7 @@ public sealed record AppRestoreResult(int Files, int Kept, IReadOnlyList<string>
 /// </summary>
 public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, string root, bool protect)
 {
-    private const string Manifest = "backup.json", RegistryFile = "registry.reg", VolumeFolder = "PureUninstaller.Backup";
+    private const string Altered = "（内容被改写）", Manifest = "backup.json", RegistryFile = "registry.reg", VolumeFolder = "PureUninstaller.Backup";
     private const long Reserve = 256L << 20, LinkAbove = 1L << 20;
     private const int DiskFull = unchecked((int)0x80070070), SharingViolation = unchecked((int)0x80070020), LockViolation = unchecked((int)0x80070021);
     private const FileAttributes Special = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System;
@@ -98,7 +98,9 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
         private readonly InstalledApp _app;
         private readonly string _id = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
         private readonly HashSet<string> _stored = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, (long Length, DateTime Time)> _linked = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>用硬链接保存的文件。打开着不许别人写入，直到卸载结束，原文件改不了，备份才不会跟着变。</summary>
+        private readonly Dictionary<string, FileStream> _locked = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<string> _unsaved = [];
         private readonly HashSet<string> _pool = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<string> _poolFolders = [];
         private readonly List<string> _folders = [];
@@ -180,7 +182,9 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
 
         private void AddToPool(string file)
         {
-            if (!_stored.Contains(file) && Add(file, true)) _pool.Add(file);
+            if (_stored.Contains(file)) return;
+            if (Add(file, true)) _pool.Add(file);
+            else _unsaved.Add(file);
         }
 
         private void AddFolder(string folder, int depth, bool pool, CancellationToken ct)
@@ -219,12 +223,8 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
                 Directory.CreateDirectory(Long(Path.GetDirectoryName(target)!));
                 var source = new FileInfo(Long(path));
                 // 硬链接和原文件是同一份内容，原文件被改写时备份会跟着变，算不上快照，所以要还原的文件一律复制。
-                // 只有顺带留一份的大安装包（所有软件的都在这里，动辄几个 GB）和本身就是链接的文件才用硬链接，卸载后再检查有没有变。
-                if ((optional && source.Length > LinkAbove || FileTree.IsLink(source)) && NativeMethods.CreateHardLinkW(Long(target), Long(path), IntPtr.Zero))
-                {
-                    _linked[path] = (source.Length, source.LastWriteTimeUtc);
-                    return true;
-                }
+                // 只有顺带留一份的大安装包（所有软件的都在这里，动辄几个 GB）才用硬链接，并且锁住不让改写。
+                if (optional && source.Length > LinkAbove && Link(path, target)) return true;
                 if (optional && source.Length > 16 << 20) throw new IOException("无法建立硬链接");
                 if (source.Length > 1 << 20) _store.RequireSpace(target[..1], source.Length);
                 Copy(source, target);
@@ -244,12 +244,45 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
             }
         }
 
+        private bool Link(string path, string target)
+        {
+            if (!NativeMethods.CreateHardLinkW(Long(target), Long(path), IntPtr.Zero)) return false;
+            try
+            {
+                // 共享方式按文件算，不分是哪个名字：从备份这边打开，原位置的名字仍可以删除，但谁都不能写入。
+                _locked[path] = new FileStream(Long(target), FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1);
+                return true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                DeleteFile(target, path);
+                return false;
+            }
+        }
+
+        private void Unlock()
+        {
+            foreach (var file in _locked.Values) file.Dispose();
+            _locked.Clear();
+        }
+
         private void Copy(FileInfo source, string target)
         {
+            if (FileTree.IsLink(source))
+            {
+                // 符号链接按链接复制，不跟到它指向的文件；去重、云端占位等其他特殊文件会读出真正的内容。
+                if (!NativeMethods.CopyFileExW(source.FullName, Long(target), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, NativeMethods.COPY_FILE_COPY_SYMLINK))
+                {
+                    var error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
+                    // 套接字之类没有内容的特殊文件不能复制，留下它本身即可。
+                    if (source.Length > 0 || !NativeMethods.CreateHardLinkW(Long(target), source.FullName, IntPtr.Zero)) throw new IOException(new System.ComponentModel.Win32Exception(error).Message, unchecked((int)0x80070000) | error);
+                }
+                if (FileTree.IsLink(new FileInfo(Long(target)))) return;
+            }
             for (var attempt = 0; ; attempt++)
             {
                 // 刚结束的进程要过一会儿才放开文件。
-                try { File.Copy(source.FullName, Long(target), true); break; }
+                try { if (!FileTree.IsLink(source)) File.Copy(source.FullName, Long(target), true); break; }
                 catch (IOException e) when (attempt < 5 && e.HResult is SharingViolation or LockViolation) { Thread.Sleep(200); }
             }
             // 复制不会带上创建时间和单独设置过的权限。
@@ -265,7 +298,7 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var need = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-            foreach (var file in folders.SelectMany(f => FileTree.Walk(f)).OfType<FileInfo>().Concat(files.Select(f => new FileInfo(f))))
+            foreach (var file in folders.SelectMany(f => FileTree.Walk(f, includeLinks: true)).OfType<FileInfo>().Concat(files.Select(f => new FileInfo(f))))
             {
                 ct.ThrowIfCancellationRequested();
                 if (!seen.Add(file.FullName) || !file.Exists) continue;
@@ -284,8 +317,13 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
         }
 
         /// <summary>原位置的文件还在，但内容和卸载前不一样了。</summary>
-        private bool IsRewritten(string path) =>
-            new FileInfo(Long(path)) is { Exists: true } now && new FileInfo(Long(Stored(path))) is { Exists: true } old && (now.Length != old.Length || now.LastWriteTimeUtc != old.LastWriteTimeUtc);
+        /// <remarks>改写后可以把长度和修改时间都弄得和原来一样，所以逐字节比较。</remarks>
+        private bool IsRewritten(string path)
+        {
+            if (new FileInfo(Long(path)) is not { Exists: true } now || new FileInfo(Long(Stored(path))) is not { Exists: true } old) return false;
+            if (FileTree.IsLink(old)) return !FileTree.IsLink(now);
+            return now.Length != old.Length || !SameContent(now.FullName, old.FullName);
+        }
 
         /// <summary>日志，或正被运行中的程序写入的文件。这些变化和卸载程序无关。</summary>
         private static bool IsLive(string path)
@@ -355,16 +393,27 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
 
         /// <summary>软件原封未动：卸载条目和当时保存的每个文件都还在，内容也没有改写。只要有一个文件不同，备份就有用。</summary>
         public bool IsUntouched => _app.RegistryKey?.Exists() != false && _folders.All(Directory.Exists)
-            && _stored.Where(f => !_pool.Contains(f)).All(f => File.Exists(Long(f)) && (!IsRewritten(f) || IsLive(f)));
+            && _stored.Where(f => !_pool.Contains(f)).All(f => File.Exists(Long(f)))
+            && _stored.Where(f => !_pool.Contains(f)).All(f => !IsRewritten(f) || IsLive(f));
 
         /// <summary>卸载结束后调用：对照注册表，丢掉用不上的部分，写入清单。</summary>
         public SavedApp Complete()
+        {
+            try { return Finish(); }
+            finally { Unlock(); }
+        }
+
+        private SavedApp Finish()
         {
             var (removed, changed) = _registry.Compare(_items);
             RegistryTree.Save(Path.Combine(Folder, RegistryFile), removed);
             _registry = null!;
 
-            foreach (var file in _pool.Where(f => File.Exists(Long(f))).ToList())
+            // 先认清哪些还在再解锁：已经删掉的只剩备份里这一个名字，解锁后也没有别人能改到。
+            var untouched = _pool.Where(f => File.Exists(Long(f))).ToList();
+            Unlock();
+            // 有的文件系统要等没人打开时才真正删除，所以解锁后再确认一次。
+            foreach (var file in untouched.Where(f => File.Exists(Long(f))))
             {
                 DeleteFile(Stored(file), file);
                 _stored.Remove(file);
@@ -375,9 +424,8 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
             var now = Listing(CancellationToken.None);
             var missing = _listing.Where(p => !now.Contains(p) && !_stored.Contains(p) && !_stored.Any(s => PathUtil.IsInside(s, p)) && !Directory.Exists(Long(Stored(p))))
                 .OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
-            foreach (var link in _linked.Where(l => _stored.Contains(l.Key)))
-                if (new FileInfo(Long(Stored(link.Key))) is var file && (file.Length != link.Value.Length || file.LastWriteTimeUtc != link.Value.Time)) missing.Add($"{link.Key}（内容被改写）");
-            var rewritten = _stored.Where(IsRewritten).Select(f => new FileInfo(Long(f))).Select(f => (Short(f.FullName), f.Length, f.LastWriteTimeUtc)).ToList();
+            missing.AddRange(_unsaved.Where(f => !File.Exists(Long(f))));
+            var rewritten = _stored.Where(IsRewritten).Select(f => (Path: f, Hash: Sha256(f))).Where(r => r.Hash.Length > 0).ToList();
 
             var registered = _packages.Count > 0 ? ExternalPackages.List().Select(p => p.FullName).ToHashSet() : [];
             var packages = _packages.Where(p => !registered.Contains(p.FullName)).ToList();
@@ -425,7 +473,11 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
             return true;
         }
 
-        public void Discard() => _store.DeleteFiles(_id, _drives);
+        public void Discard()
+        {
+            Unlock();
+            _store.DeleteFiles(_id, _drives);
+        }
     }
 
     /// <exception cref="BackupException">备份不完整，此时不会留下任何内容。</exception>
@@ -505,7 +557,9 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
         int files = 0, kept = 0;
         var permissions = app.Permissions.GroupBy(p => p.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Sddl, StringComparer.OrdinalIgnoreCase);
         var attributes = app.Attributes.GroupBy(a => a.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Value, StringComparer.OrdinalIgnoreCase);
-        var rewritten = app.Rewritten.GroupBy(r => r.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var rewritten = app.Rewritten.GroupBy(r => r.Path, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Hash, StringComparer.OrdinalIgnoreCase);
+        // 1.8.1 的备份里可能有已经变质的安装包，不能当作原来的文件放回去。
+        var altered = app.Missing.Where(m => m.EndsWith(Altered, StringComparison.Ordinal)).Select(m => m[..^Altered.Length]).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var drive in app.Drives)
         {
             var from = FilesOn(app.Id, drive);
@@ -559,22 +613,65 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
             {
                 var path = $@"{target}\{child.Name}";
                 if (child is DirectoryInfo) { Put(Short(child.FullName), path); continue; }
+                if (altered.Contains(path)) continue;
                 try
                 {
                     if (File.Exists(Long(path)))
                     {
-                        if (!rewritten.TryGetValue(path, out var then) || new FileInfo(Long(path)) is var now && (now.Length != then.Length || now.LastWriteTimeUtc != then.Time)) { kept++; continue; }
+                        if (!rewritten.TryGetValue(path, out var hash) || hash.Length == 0 || Sha256(path) != hash) { kept++; continue; }
+                        var now = new FileInfo(Long(path));
                         if (now.IsReadOnly) now.IsReadOnly = false;
                         now.Delete();
                     }
                     File.Move(child.FullName, Long(path));
                     files++;
+                    if (FileTree.IsLink(child)) continue;
                     if (permissions.TryGetValue(path, out var sddl)) SetPermissions(path, sddl, false);
                     else Inherit(path);
                     SetAttributes(path);
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed.Add($"{path}：{e.Message}"); }
             }
+        }
+    }
+
+    /// <summary>读不到时返回空。</summary>
+    private static string Sha256(string path)
+    {
+        try
+        {
+            using var hash = System.Security.Cryptography.SHA256.Create();
+            using var stream = OpenShared(Long(path));
+            return BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
+    }
+
+    private static FileStream OpenShared(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
+
+    /// <summary>两个长度相同的文件内容是否一样。读不到时当作不一样，宁可多留一份备份。</summary>
+    private static bool SameContent(string first, string second)
+    {
+        try
+        {
+            using var a = OpenShared(first);
+            using var b = OpenShared(second);
+            byte[] x = new byte[1 << 18], y = new byte[1 << 18];
+            while (true)
+            {
+                int n = Fill(a, x), m = Fill(b, y);
+                if (n != m) return false;
+                for (var i = 0; i < n; i++) if (x[i] != y[i]) return false;
+                if (n < x.Length) return true;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+
+        static int Fill(FileStream stream, byte[] buffer)
+        {
+            var total = 0;
+            while (total < buffer.Length && stream.Read(buffer, total, buffer.Length - total) is > 0 and var read) total += read;
+            return total;
         }
     }
 
@@ -717,7 +814,7 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
         ("service", a.HasService), ("restored", a.Restored), ("partial", a.Partial),
         ("permissions", a.Permissions.Select(p => (object)new (string, object?)[] { ("path", p.Path), ("sddl", p.Sddl) }).ToArray()),
         ("attributes", a.Attributes.Select(p => (object)new (string, object?)[] { ("path", p.Path), ("value", ((int)p.Value).ToString(CultureInfo.InvariantCulture)) }).ToArray()),
-        ("rewritten", a.Rewritten.Select(r => (object)new (string, object?)[] { ("path", r.Path), ("length", r.Length.ToString(CultureInfo.InvariantCulture)), ("time", r.Time.Ticks.ToString(CultureInfo.InvariantCulture)) }).ToArray()),
+        ("rewritten", a.Rewritten.Select(r => (object)new (string, object?)[] { ("path", r.Path), ("sha256", r.Hash) }).ToArray()),
         ("packages", a.Packages.Select(p => (object)new (string, object?)[] { ("name", p.Name), ("full", p.FullName), ("folder", p.Folder) }).ToArray()),
         ("changed", a.Changed.Select(c => (object)new (string, object?)[]
         {
@@ -746,7 +843,7 @@ public sealed class AppBackupStore(SystemLayout layout, SafetyGuard guard, strin
             HasService = json.Bool("service", false), Restored = json.Bool("restored", false), Partial = json.Bool("partial", false),
             Permissions = json.Objects("permissions").Select(p => (p.String("path"), p.String("sddl"))).ToList(),
             Attributes = json.Objects("attributes").Select(p => (p.String("path"), (FileAttributes)Number(p, "value") & Special)).ToList(),
-            Rewritten = json.Objects("rewritten").Select(p => (p.String("path"), Number(p, "length"), new DateTime(Math.Min(Number(p, "time"), DateTime.MaxValue.Ticks), DateTimeKind.Utc))).ToList(),
+            Rewritten = json.Objects("rewritten").Select(p => (p.String("path"), p.String("sha256", ""))).ToList(),
             Packages = json.Objects("packages").Select(p => new ExternalPackage(p.String("name"), p.String("full"), p.String("folder"))).ToList(),
             Changed = json.Objects("changed").Select(c => new ChangedValue(Key(c) ?? throw new FormatException("备份清单的格式不对"),
                 RegistryTree.Parse(c.String("name", ""), c.String("before")), RegistryTree.Parse(c.String("name", ""), c.String("after")))).ToList(),

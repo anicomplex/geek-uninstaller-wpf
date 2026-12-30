@@ -218,6 +218,12 @@ internal static class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool CreateHardLinkW(string link, string existing, IntPtr security);
 
+    public const uint COPY_FILE_COPY_SYMLINK = 0x800;
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CopyFileExW(string existing, string target, IntPtr progress, IntPtr data, IntPtr cancel, uint flags);
+
     // ---- 系统还原点 ----
     [StructLayout(LayoutKind.Sequential, Pack = 1, CharSet = CharSet.Unicode)]
     public struct RESTOREPOINTINFO

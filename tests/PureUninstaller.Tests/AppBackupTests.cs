@@ -219,21 +219,126 @@ public class AppBackupTests
         File.SetAttributes(files[2], FileAttributes.Normal);
     }
 
-    /// <summary>公共安装缓存里的大文件用硬链接保存，被改写时必须如实说明，不能当作完整备份。</summary>
+    /// <summary>长度不变，修改时间也改回原样。</summary>
+    private static void OverwriteSecretly(string file)
+    {
+        var time = File.GetLastWriteTimeUtc(file);
+        Overwrite(file, true);
+        File.SetLastWriteTimeUtc(file, time);
+        Assert.Equal(time, File.GetLastWriteTimeUtc(file));
+    }
+
     [Fact]
-    public void Linked_installer_that_was_rewritten_is_reported()
+    public async Task Rewrites_that_keep_length_and_time_are_noticed()
     {
         using var box = new Sandbox();
         var (app, dir, files, keys) = Install(box);
-        var intact = box.MakeFile(Path.Combine(box.Layout.Windows, "Installer", "big1.msi"), new string('a', 2 << 20));
-        var altered = box.MakeFile(Path.Combine(box.Layout.Windows, "Installer", "big2.msi"), new string('b', 2 << 20));
+        var used = box.MakeFile(Path.Combine(dir, "used.ini"), "old");
+        var before = Sha256(files[3]);
+        var store = Store(box);
+        // 取消卸载，只有内容变了。
+        var job = new UninstallJob { App = app };
+        await Engine(box, store, new Uninstaller(() => OverwriteSecretly(files[3]))).RunAsync([job], Full, default);
+        Assert.Equal(JobStatus.NeedsConfirmation, job.Status);
+        Assert.True(job.Backup is not null && job.Backup.Settle(), "备份被当作没用而丢掉了");
+        Assert.True(store.Restore(Assert.Single(store.Load())).Ok);
+        Assert.Equal(before, Sha256(files[3]));
+        store.Delete(store.Load()[0]);
+
+        // 卸载完成后留下的文件：一个没再动过，一个又被悄悄改过。
+        job = new UninstallJob { App = app };
+        await Engine(box, store, new Uninstaller(() => { OverwriteSecretly(files[3]); Overwrite(used, true); Uninstall([files[1]], keys); })).RunAsync([job], Full with { AutoClean = false }, default);
+        Assert.True(job.Backup!.Settle());
+        var time = File.GetLastWriteTimeUtc(used);
+        File.WriteAllText(used, "new");
+        File.SetLastWriteTimeUtc(used, time);
+        Assert.True(store.Restore(Assert.Single(store.Load())).Ok);
+        Assert.Equal(before, Sha256(files[3]));
+        Assert.Equal("new", File.ReadAllText(used));
+        File.SetAttributes(files[2], FileAttributes.Normal);
+    }
+
+    /// <summary>公共安装缓存里的大文件用硬链接保存，卸载期间不能被改写，但可以照常删除。</summary>
+    [Fact]
+    public async Task Linked_installers_cannot_be_rewritten_during_uninstall()
+    {
+        using var box = new Sandbox();
+        var (app, dir, files, keys) = Install(box);
+        var gone = box.MakeFile(Path.Combine(box.Layout.Windows, "Installer", "big1.msi"), new string('a', 2 << 20));
+        var other = box.MakeFile(Path.Combine(box.Layout.Windows, "Installer", "big2.msi"), new string('b', 2 << 20));
+        var before = Sha256(gone);
+        var store = Store(box);
+        var job = new UninstallJob { App = app };
+        await Engine(box, store, new Uninstaller(() =>
+        {
+            Assert.ThrowsAny<IOException>(() => Overwrite(gone, true));
+            Assert.Equal(before, Sha256(gone));
+            Uninstall([.. files, gone], keys, dir);
+            Assert.True(RealWindowsTests.IsWine || !File.Exists(gone), "占用影响了删除"); // Wine 等解除占用后才删除
+        })).RunAsync([job], Full, default);
+        Assert.True(job.Status == JobStatus.Succeeded, job.Message);
+        Overwrite(other, true); // 卸载结束后不再占用
+        Assert.True(job.Backup!.Settle());
+        var saved = Assert.Single(store.Load());
+        Assert.Empty(saved.Missing);
+        Assert.True(store.Restore(saved).Ok);
+        Assert.Equal(before, Sha256(gone));
+        File.SetAttributes(files[2], FileAttributes.Normal);
+    }
+
+    /// <summary>1.8.1 的备份里标明已经变质的安装包不能放回去。</summary>
+    [Fact]
+    public void Altered_installer_in_an_old_backup_is_not_restored()
+    {
+        using var box = new Sandbox();
+        var (app, dir, files, keys) = Install(box);
         var store = Store(box);
         var running = store.Create(app, [], []);
-        Overwrite(altered, true);
-        Uninstall([.. files, intact, altered], keys, dir);
+        Uninstall(files, keys, dir);
+        var saved = running.Complete() with { Missing = [files[5] + "（内容被改写）"] };
+        Assert.True(store.Restore(saved).Ok);
+        Assert.False(File.Exists(files[5]));
+        Assert.True(File.Exists(files[1]));
+        File.SetAttributes(files[2], FileAttributes.Normal);
+    }
+
+    /// <summary>没能留下副本的安装包被卸载程序删掉时，要如实说明。</summary>
+    [Fact]
+    public void Installer_that_could_not_be_saved_is_reported()
+    {
+        using var box = new Sandbox();
+        var (app, dir, files, keys) = Install(box);
+        var busy = box.MakeFile(Path.Combine(box.Layout.Windows, "Installer", "big.msi"), new string('a', 20 << 20));
+        var store = Store(box);
+        AppBackupStore.Running running;
+        using (new FileStream(busy, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete)) running = store.Create(app, [], []);
+        Uninstall([.. files, busy], keys, dir);
         var saved = running.Complete();
-        Assert.StartsWith(altered, Assert.Single(saved.Missing));
+        Assert.Equal(busy, Assert.Single(saved.Missing));
         store.Delete(saved);
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern bool CreateSymbolicLinkW(string link, string target, int flags);
+
+    /// <summary>符号链接本身放回去，它指向的文件不受影响。</summary>
+    [Fact]
+    public async Task Symbolic_links_come_back_as_links()
+    {
+        using var box = new Sandbox();
+        var (app, dir, files, keys) = Install(box);
+        var link = Path.Combine(dir, "current.exe");
+        if (!CreateSymbolicLinkW(link, "主程序.exe", 0) || !File.Exists(link) || (File.GetAttributes(link) & FileAttributes.ReparsePoint) == 0) Assert.Skip("当前环境不能创建符号链接");
+        var store = Store(box);
+        var job = new UninstallJob { App = app };
+        await Engine(box, store, new Uninstaller(() => { File.Delete(link); Uninstall(files, keys, dir); })).RunAsync([job], Full, default);
+        Assert.True(job.Status == JobStatus.Succeeded, job.Message);
+        Assert.True(job.Backup!.Settle());
+        var result = store.Restore(Assert.Single(store.Load()));
+        Assert.True(result.Ok, string.Join("\n", result.Failed));
+        Assert.True((File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0);
+        Assert.Equal("main", File.ReadAllText(link));
+        File.SetAttributes(files[2], FileAttributes.Normal);
     }
 
     [Fact]

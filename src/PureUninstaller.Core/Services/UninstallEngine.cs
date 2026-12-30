@@ -125,24 +125,27 @@ public sealed class UninstallEngine(SystemLayout layout, SafetyGuard guard, IUni
     private async Task FinishBackupAsync(UninstallJob job, InstalledApp app, UninstallOptions options)
     {
         var backup = job.Backup!;
+        var (status, message) = (job.Status, job.Message);
         try
         {
+            Set(job, JobStatus.Scanning, "正在核对备份…");
             // 卸载没有进行，软件还在，不需要备份。
             if (!job.StillRunning && !options.ForceOnly && await Task.Run(() => backup.IsUntouched))
             {
                 job.Backup = null;
                 await Task.Run(backup.Discard);
+                Set(job, status, message);
                 return;
             }
             var saved = await Task.Run(backup.Complete);
             Say($"完整备份已保存：{saved.FileCount} 个文件，{PathUtil.FormatSize(saved.SizeBytes)}，注册表 {saved.KeyCount} 项");
             if (saved.Missing.Count > 0) Say($"有 {saved.Missing.Count} 处文件变化不在备份里：{string.Join("；", saved.Missing.Take(5))}");
-            Set(job, job.Status, job.Message + "，已完整备份");
+            Set(job, status, message + "，已完整备份");
         }
         catch (Exception e)
         {
             Log.Error($"保存 {app.Name} 的完整备份时出错", e);
-            Set(job, job.Status, job.Message + $"，但完整备份没有保存好：{e.Message}");
+            Set(job, status, message + $"，但完整备份没有保存好：{e.Message}");
         }
     }
 
